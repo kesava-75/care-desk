@@ -45,15 +45,15 @@
   catch {db = window.CareDeskSeed(); recovered = true;}
   const workspaceKey = document.body.dataset.workspace || 'front-office';
   const workspaces = {
-    'front-office': {label:'Front Office',caption:'Reception & insurance services',initials:'FO',color:'teal',home:'overview',icon:'hospital',description:'Register patients, manage tokens and coordinate insurance documentation.',items:[['overview','grid','Overview'],['patients','users','Patients'],['appointments','calendar','Appointments'],['queue','queue','Token operations'],['insurance','receipt','Insurance Desk'],['billing','wallet','Billing'],['reports','chart','Daily summary']]},
-    provider: {label:'Provider Portal',caption:'Clinical workspace',initials:'PR',color:'blue',home:'my-day',icon:'stethoscope',description:'Manage your queue, document consultations and respond to insurance tasks.',items:[['my-day','grid','My day'],['my-patients','users','My patients'],['consultations','stethoscope','Consultations'],['documentation','receipt','Documentation tasks']]},
-    admin: {label:'Administration',caption:'Hospital operations',initials:'AD',color:'purple',home:'admin-overview',icon:'chart',description:'Manage providers, queue preferences and Andhra Pradesh demo payer profiles.',items:[['admin-overview','grid','Overview'],['providers','stethoscope','Providers'],['team','users','Staff directory'],['departments','hospital','Departments & rooms'],['ap-settings','hospital','AP workflow settings'],['reports','chart','Daily summary'],['audit','clock','Activity']]}
+    'front-office': {label:'Front Office',caption:'Reception & insurance services',initials:'FO',color:'teal',home:'overview',icon:'hospital',description:'Register patients, manage tokens and coordinate insurance documentation.',items:[['overview','grid','Overview'],['patients','users','Patients'],['directory','stethoscope','Provider directory'],['appointments','calendar','Appointments'],['queue','queue','Token operations'],['insurance','receipt','Insurance Desk'],['billing','wallet','Billing'],['reports','chart','Daily summary']]},
+    provider: {label:'Provider Portal',caption:'Clinical workspace',initials:'PR',color:'blue',home:'my-day',icon:'stethoscope',description:'Manage your queue, document consultations and respond to insurance tasks.',items:[['my-day','grid','My day'],['directory','users','Provider directory'],['my-patients','users','My patients'],['consultations','stethoscope','Consultations'],['documentation','receipt','Documentation tasks']]},
+    admin: {label:'Administration',caption:'Hospital operations',initials:'AD',color:'purple',home:'admin-overview',icon:'chart',description:'Manage the shared provider directory, queue preferences and demo payer profiles.',items:[['admin-overview','grid','Overview'],['directory','users','Provider directory'],['providers','stethoscope','Roster & fees'],['team','users','Staff directory'],['departments','hospital','Departments & rooms'],['ap-settings','hospital','AP workflow settings'],['reports','chart','Daily summary'],['audit','clock','Activity']]}
   };
   const workspace = workspaces[workspaceKey] || workspaces['front-office'];
   const routes = workspace.items.map(x=>x[0]);
-  const modules = [window.CareDeskOps,window.CareDeskProvider,window.CareDeskAdmin,window.CareDeskTokens,window.CareDeskInsurance].filter(Boolean);
+  const modules = [window.CareDeskOps,window.CareDeskProvider,window.CareDeskAdmin,window.CareDeskTokens,window.CareDeskInsurance,window.CareDeskDirectoryData,window.CareDeskDirectory].filter(Boolean);
   const workspaceModule = workspaceKey==='provider'?window.CareDeskProvider:workspaceKey==='admin'?window.CareDeskAdmin:null;
-  const workspaceModules = workspaceKey==='front-office'?[window.CareDeskTokens,window.CareDeskInsurance].filter(Boolean):workspaceKey==='provider'?[workspaceModule,window.CareDeskTokens].filter(Boolean):[workspaceModule].filter(Boolean);
+  const workspaceModules = [window.CareDeskDirectory,...(workspaceKey==='front-office'?[window.CareDeskTokens,window.CareDeskInsurance]:workspaceKey==='provider'?[workspaceModule,window.CareDeskTokens]:[workspaceModule])].filter(Boolean);
   function dispatch(method,...args) {for(const module of workspaceModules){const result=module[method]?.(...args);if(result)return result;}return null;}
   const incomingDoctor = new URLSearchParams(location.search).get('doctor');
   let ui = {route:workspace.home,date:today(),search:'',tab:'all',doctor:incomingDoctor||'all',clinician:incomingDoctor||db.doctors.find(d=>d.active!==false)?.id||db.doctors[0]?.id,billing:'all',providers:'all'};
@@ -187,6 +187,7 @@
     $('#global-search').setAttribute('aria-label',searchLabel);
     if(ui.route==='queue'){$('#global-search').placeholder='Find a token, patient, doctor or room…';$('#global-search').setAttribute('aria-label','Search tokens, patients, doctors and rooms');}
     if(ui.route==='insurance'){$('#global-search').placeholder='Find a case, patient or payer…';$('#global-search').setAttribute('aria-label','Search insurance cases');}
+    if(ui.route==='directory'){$('#global-search').placeholder='Find a provider, facility or payer…';$('#global-search').setAttribute('aria-label','Search provider directory');}
     $('#storage-label').textContent=storageOkay?'Shared across workspaces in this browser':'Storage unavailable · changes last for this session';
     document.title=workspace.label+' · CareDesk';
   }
@@ -230,7 +231,7 @@
   function providerModal(id='') {
     const d=id?doctor(id):null,upcoming=d?db.visits.filter(v=>v.doctorId===d.id&&v.date>=today()&&v.status==='scheduled').length:0;
     openModal(d?'Edit provider':'Add a provider',d?d.name+' · '+d.id:'Set up a doctor for appointments, check-in and billing.',
-      '<form id="provider-form" data-provider="'+(d?.id||'')+'">'+errorBox+'<div class="form-grid">'+
+      '<form id="provider-form" data-provider="'+(d?.id||'')+'" data-snapshot="'+esc(d&&window.CareDeskDirectoryData?window.CareDeskDirectoryData.snapshot(api,d.id):'')+'">'+errorBox+'<div class="form-grid">'+
       input('Provider name <span class="required">*</span>','providerName','text',d?.name||'','required maxlength="70" placeholder="e.g. Dr. Kavya Sen"')+
       input('Specialty <span class="required">*</span>','specialty','text',d?.specialty||'','required maxlength="60" list="specialty-list" placeholder="e.g. General Medicine"')+
       '<datalist id="specialty-list">'+[...new Set(db.doctors.map(d=>d.specialty))].map(s=>'<option value="'+esc(s)+'"></option>').join('')+'</datalist>'+
@@ -238,7 +239,8 @@
       input('Consultation fee (₹) <span class="required">*</span>','fee','number',d?.fee??'','required min="0" max="100000" step="1"')+
       input('Phone number','providerPhone','tel',d?.phone||'','maxlength="20" placeholder="Optional"')+
       input('Email','providerEmail','email',d?.email||'','maxlength="100" placeholder="Optional"')+
-      field('<label for="f-availability">Today’s availability</label>','<select id="f-availability" name="availability"><option value="Available">Available</option><option value="Away"'+(d&&providerAway(d)?' selected':'')+'>Away today</option></select>','Away blocks new visits and check-in for today. Future appointments can still be booked.',true)+
+      field('<label for="f-availability">Availability</label>','<select id="f-availability" name="availability"><option value="Available">Available</option><option value="Away"'+(d?.status==='Away'&&d.awayDate>=today()?' selected':'')+'>Away on selected date</option></select>','Away blocks new visits and check-in on the selected day.')+
+      input('Away date','awayDate','date',d?.status==='Away'&&d.awayDate>=today()?d.awayDate:today(),'min="'+today()+'"')+
       '</div><label class="checkbox-row provider-active"><input type="checkbox" name="active"'+(!d||d.active!==false?' checked':'')+'> Active provider · allow appointment booking</label>'+
       (upcoming?'<div class="form-message warning"><strong>'+upcoming+' scheduled '+(upcoming===1?'visit':'visits')+'</strong><p>If you mark this provider inactive, review and reschedule these appointments before check-in. Visits already in the queue can still be completed.</p></div>':'')+
       '<p class="field-hint">Fee changes apply to newly booked visits. Existing appointment fees and invoices stay unchanged. “In consultation” is updated automatically by the queue.</p></form>',
@@ -254,19 +256,19 @@
   }
   function duplicateMatches(name,phone) {const digits=phone.replace(/\D/g,'');return db.patients.filter(p=>(digits.length>=10&&digits===p.phone.replace(/\D/g,''))||(name.trim().length>=3&&p.name.toLowerCase()===name.trim().toLowerCase()));}
   function patientOptions(selected) {return '<option value="">Select a patient</option>'+db.patients.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(p=>'<option value="'+p.id+'"'+(p.id===selected?' selected':'')+'>'+esc(p.name)+' · '+p.id+'</option>').join('');}
-  function bookingDoctorOptions(date,selected) {return '<option value="">Select a doctor</option>'+db.doctors.filter(d=>d.active!==false||d.id===selected).map(d=>'<option value="'+d.id+'"'+(selected===d.id?' selected':'')+(!canBook(d,date)?' disabled':'')+'>'+esc(d.name)+' · '+esc(d.specialty)+(d.active===false?' (inactive)':providerAway(d,date)?' (away on selected day)':'')+'</option>').join('');}
-  function bookingModal(patientId='',walkin=false,visitId='') {
+  function bookingDoctorOptions(date,selected) {return '<option value="">Select a doctor</option>'+db.doctors.filter(d=>d.active!==false||d.id===selected).map(d=>{const f=db.directory?.facilities.find(item=>item.id===d.directory?.facilityId);return '<option value="'+d.id+'"'+(selected===d.id?' selected':'')+(!canBook(d,date)?' disabled':'')+'>'+esc(d.name)+' · '+esc(d.specialty)+(f?' · '+esc(f.city):'')+(d.active===false?' (inactive)':providerAway(d,date)?' (away on selected day)':'')+'</option>';}).join('');}
+  function bookingModal(patientId='',walkin=false,visitId='',doctorId='') {
     const v=visitId?visit(visitId):null, date=v?.date||(walkin?today():ui.date),selected=patientId||v?.patientId||'';
     openModal(v?'Edit appointment':walkin?'Register a walk-in':'Book a visit',walkin?'Create a same-day visit and add the patient to the waiting queue.':'Appointment slots are 15 minutes. Select a patient and doctor.',
       '<form id="booking-form" data-visit="'+(visitId||'')+'">'+errorBox+'<input type="hidden" name="walkin" value="'+walkin+'"><div class="form-grid">'+
       field('<label for="patient-picker-search">Find patient</label>','<input id="patient-picker-search" type="search" placeholder="Name, ID or phone"><select id="f-patientId" name="patientId" aria-label="Select patient" required>'+patientOptions(selected)+'</select>','New here? '+(v?'Select the correct existing patient.':'<button type="button" class="text-button" data-action="register">Register a new patient</button>'),true)+
-      field('<label for="f-doctorId">Doctor <span class="required">*</span></label>','<select id="f-doctorId" name="doctorId" required>'+bookingDoctorOptions(date,v?.doctorId)+'</select>','<button type="button" class="text-button" data-action="nav-providers">Manage providers</button>')+
+      field('<label for="f-doctorId">Doctor <span class="required">*</span></label>','<select id="f-doctorId" name="doctorId" required>'+bookingDoctorOptions(date,v?.doctorId||doctorId)+'</select>','<button type="button" class="text-button" data-action="nav-directory">View provider directory</button>')+
       field('<label for="f-type">Visit type</label>','<select id="f-type" name="type"><option'+(v?.type==='Consultation'?' selected':'')+'>Consultation</option><option'+(v?.type==='Follow-up'?' selected':'')+'>Follow-up</option></select>')+
       input('Date <span class="required">*</span>','date','date',date,'required min="'+today()+'"'+(walkin?' readonly':''))+
       input('Time <span class="required">*</span>','time','time',v?.time||'11:30','required step="900" min="08:00" max="19:45"')+
       field('<label for="f-notes">Reception note</label>','<textarea id="f-notes" name="notes" rows="2" maxlength="250" placeholder="e.g. Needs wheelchair assistance">'+esc(v?.notes||'')+'</textarea>','Optional · use fictional information in this demo.',true)+'</div><div id="booking-fee" class="balance-callout"><span>Consultation fee</span><strong>Select a doctor</strong></div><p class="field-hint">An invoice is created when the patient checks in. Follow-up visits use the same demo fee.</p></form>',
       formFooter(v?'Save appointment':walkin?'Check in walk-in':'Book appointment','booking-form'));
-    if(v)updateBookingFee();
+    if(v||doctorId)updateBookingFee();
   }
   function updateBookingFee() {const d=doctor($('#f-doctorId')?.value),v=visit($('#booking-form')?.dataset.visit);if($('#booking-fee'))$('#booking-fee').innerHTML='<span>Consultation fee</span><strong>'+(d?money(v&&v.doctorId===d.id?v.consultationFee??d.fee:d.fee):'Select a doctor')+'</strong>';}
   function patientDetail(id) {
@@ -371,7 +373,7 @@
       'prev-date':()=>{ui.date=window.CareDeskOps.shiftDate(ui.date,-1);render();},'next-date':()=>{ui.date=window.CareDeskOps.shiftDate(ui.date,1);render();},today:()=>{ui.date=today();render();},
       'export-summary':downloadSummary,
       print:()=>{$('#print-receipt').innerHTML=receiptBody(invoice(id));window.print();},
-      'reset-confirm':()=>openModal('Reset the demo?','Start again with the original sample patients.','<p>This removes your demo changes in this browser, across all three workspaces, including patients, visits, clinical notes, insurance cases, documentation tasks, staff and payment records.</p>',btn('Keep my changes','close-modal')+btn('Reset demo','reset','','danger')),
+      'reset-confirm':()=>openModal('Reset the demo?','Start again with the original sample patients.','<p>This removes your demo changes in this browser, across all three workspaces, including patients, visits, clinical notes, provider directory records and update requests, insurance cases, documentation tasks, staff and payment records.</p>',btn('Keep my changes','close-modal')+btn('Reset demo','reset','','danger')),
       reset:()=>{db=window.CareDeskSeed();normalizeAll();pendingUndo=null;ui.search='';ui.providers='all';$('#global-search').value='';persist();closeModal();navigate(workspace.home);toast('The demo is ready for a fresh start.');}
     };
     if(map[a])map[a]();
@@ -402,16 +404,19 @@
     if(dispatch('submit',f,data,api,e))return;
     if(f.id==='provider-form') {
       const d=f.dataset.provider?doctor(f.dataset.provider):null,name=data.providerName.trim(),specialtyInput=data.specialty.trim(),room=data.room.trim(),fee=Number(data.fee),phone=data.providerPhone.trim(),digits=phone.replace(/\D/g,'');
+      if(d&&window.CareDeskDirectoryData&&f.dataset.snapshot!==window.CareDeskDirectoryData.snapshot(api,d.id))return formError('This provider was updated in another workspace. Close and reopen the form before saving.');
       if(name.replace(/^Dr\.?\s*/i,'').trim().length<2)return formError('Enter the provider’s name.');
       if(specialtyInput.length<2||!room)return formError('Enter a specialty and consultation room.');
       if(!Number.isInteger(fee)||fee<0||fee>100000)return formError('Enter a consultation fee from ₹0 to ₹1,00,000 in whole rupees.');
       if(phone&&(!/^[+\d ()-]+$/.test(phone)||digits.length<10||digits.length>15))return formError('Use a 10–15 digit phone number, or leave it blank.');
-      if(!['Available','Away'].includes(data.availability))return formError('Choose today’s availability.');
+      if(!['Available','Away'].includes(data.availability))return formError('Choose the provider’s availability.');
+      if(data.availability==='Away'&&(!/^\d{4}-\d{2}-\d{2}$/.test(data.awayDate||'')||data.awayDate<today()||new Date(data.awayDate+'T12:00:00Z').toISOString().slice(0,10)!==data.awayDate))return formError('Choose today or a future valid date for the provider’s absence.');
       const specialty=db.doctors.find(x=>x.specialty.toLowerCase()===specialtyInput.toLowerCase())?.specialty||specialtyInput;
       if(db.doctors.some(x=>x.id!==d?.id&&x.name.toLowerCase().replace(/^dr\.?\s*/,'')===name.toLowerCase().replace(/^dr\.?\s*/,'')&&x.specialty.toLowerCase()===specialty.toLowerCase()))return formError('A provider with this name and specialty already exists. Edit the existing record.');
       const record=d||{id:'D'+(Math.max(0,...db.doctors.map(x=>Number(x.id.replace(/\D/g,''))||0))+1),color:['teal','blue','purple','amber'][db.doctors.length%4]};
-      Object.assign(record,{name,specialty,room,fee,phone,email:data.providerEmail.trim(),active:!!data.active,status:data.availability,awayDate:data.availability==='Away'?today():null,initials:initials(name)});
+      Object.assign(record,{name,specialty,room,fee,phone,email:data.providerEmail.trim(),active:!!data.active,status:data.availability,awayDate:data.availability==='Away'?data.awayDate:null,initials:initials(name)});
       if(!d)db.doctors.push(record);
+      window.CareDeskDirectoryData?.normalize(api);
       log(name+' · provider '+(d?'updated':'added'),'provider');persist();closeModal();render();toast(d?'Provider updated.':'Provider added · '+record.id);
     }
     if(f.id==='register-form') {
@@ -467,7 +472,7 @@
       if(nodes.length){const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}
     }
   });
-  const api = {get db(){return db;},get ui(){return ui;},workspace:workspaceKey,ops:window.CareDeskOps,$,esc,icon,today,localDate,dateLabel,timeLabel,money,ago,initials,status,btn,avatar,heading,statCard,empty,patient,doctor,visit,invoice,invBalance,invTotal,active,providerState,providerAway,canBook,patientDetail,providerModal,openModal,closeModal,formError,field,input,errorBox,formFooter,toast,log,persist,render,navigate,ensureInvoice,transition};
+  const api = {get db(){return db;},get ui(){return ui;},workspace:workspaceKey,ops:window.CareDeskOps,$,esc,icon,today,localDate,dateLabel,timeLabel,money,ago,initials,status,btn,avatar,heading,statCard,empty,patient,doctor,visit,invoice,invBalance,invTotal,active,providerState,providerAway,canBook,patientDetail,providerModal,bookingModal,openModal,closeModal,formError,field,input,errorBox,formFooter,toast,log,persist,render,navigate,ensureInvoice,transition};
   function normalizeAll() {
     normalizeProviderData();
     modules.forEach(module=>module.normalize?.(api));
