@@ -2,7 +2,7 @@
   'use strict';
   const $ = (s, root = document) => root.querySelector(s);
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const localDate = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+  const localDate = (d = new Date()) => window.CareDeskOps.serviceDate(d);
   const today = () => localDate();
   const dateLabel = (s, options = {weekday:'short',day:'numeric',month:'short'}) => new Date(s + 'T12:00:00').toLocaleDateString('en-IN',options);
   const money = (n) => new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(n || 0);
@@ -45,14 +45,16 @@
   catch {db = window.CareDeskSeed(); recovered = true;}
   const workspaceKey = document.body.dataset.workspace || 'front-office';
   const workspaces = {
-    'front-office': {label:'Front Office',caption:'Reception & patient services',initials:'FO',color:'teal',home:'overview',icon:'hospital',description:'Register patients, book appointments, manage arrivals and collect payments.',items:[['overview','grid','Overview'],['patients','users','Patients'],['appointments','calendar','Appointments'],['queue','queue','Live queue'],['billing','wallet','Billing'],['reports','chart','Daily summary']]},
-    provider: {label:'Provider Portal',caption:'Clinical workspace',initials:'PR',color:'blue',home:'my-day',icon:'stethoscope',description:'Review your day, document consultations and complete patient visits.',items:[['my-day','grid','My day'],['my-patients','users','My patients'],['consultations','stethoscope','Consultations']]},
-    admin: {label:'Administration',caption:'Hospital operations',initials:'AD',color:'purple',home:'admin-overview',icon:'chart',description:'Manage providers, fees, rooms and the demo staff directory.',items:[['admin-overview','grid','Overview'],['providers','stethoscope','Providers'],['team','users','Staff directory'],['departments','hospital','Departments & rooms'],['reports','chart','Daily summary'],['audit','clock','Activity']]}
+    'front-office': {label:'Front Office',caption:'Reception & insurance services',initials:'FO',color:'teal',home:'overview',icon:'hospital',description:'Register patients, manage tokens and coordinate insurance documentation.',items:[['overview','grid','Overview'],['patients','users','Patients'],['appointments','calendar','Appointments'],['queue','queue','Token operations'],['insurance','receipt','Insurance Desk'],['billing','wallet','Billing'],['reports','chart','Daily summary']]},
+    provider: {label:'Provider Portal',caption:'Clinical workspace',initials:'PR',color:'blue',home:'my-day',icon:'stethoscope',description:'Manage your queue, document consultations and respond to insurance tasks.',items:[['my-day','grid','My day'],['my-patients','users','My patients'],['consultations','stethoscope','Consultations'],['documentation','receipt','Documentation tasks']]},
+    admin: {label:'Administration',caption:'Hospital operations',initials:'AD',color:'purple',home:'admin-overview',icon:'chart',description:'Manage providers, queue preferences and Andhra Pradesh demo payer profiles.',items:[['admin-overview','grid','Overview'],['providers','stethoscope','Providers'],['team','users','Staff directory'],['departments','hospital','Departments & rooms'],['ap-settings','hospital','AP workflow settings'],['reports','chart','Daily summary'],['audit','clock','Activity']]}
   };
   const workspace = workspaces[workspaceKey] || workspaces['front-office'];
   const routes = workspace.items.map(x=>x[0]);
-  const modules = [window.CareDeskProvider,window.CareDeskAdmin].filter(Boolean);
+  const modules = [window.CareDeskOps,window.CareDeskProvider,window.CareDeskAdmin,window.CareDeskTokens,window.CareDeskInsurance].filter(Boolean);
   const workspaceModule = workspaceKey==='provider'?window.CareDeskProvider:workspaceKey==='admin'?window.CareDeskAdmin:null;
+  const workspaceModules = workspaceKey==='front-office'?[window.CareDeskTokens,window.CareDeskInsurance].filter(Boolean):workspaceKey==='provider'?[workspaceModule,window.CareDeskTokens].filter(Boolean):[workspaceModule].filter(Boolean);
+  function dispatch(method,...args) {for(const module of workspaceModules){const result=module[method]?.(...args);if(result)return result;}return null;}
   const incomingDoctor = new URLSearchParams(location.search).get('doctor');
   let ui = {route:workspace.home,date:today(),search:'',tab:'all',doctor:incomingDoctor||'all',clinician:incomingDoctor||db.doctors.find(d=>d.active!==false)?.id||db.doctors[0]?.id,billing:'all',providers:'all'};
   let previousFocus = null, pendingUndo = null;
@@ -72,7 +74,7 @@
   const providerAway = (d,date=today()) => d.status==='Away' && d.awayDate===date;
   const canBook = (d,date=today()) => !!d && d.active!==false && !providerAway(d,date);
   const providerState = (d) => d.active===false ? 'inactive' : providerAway(d) ? 'away' : db.visits.some(v=>v.doctorId===d.id&&v.date===today()&&v.status==='in-consultation') ? 'in-consultation' : 'available';
-  const labels = {'scheduled':'Scheduled','waiting':'Waiting','called':'Called','in-consultation':'In consultation','completed':'Completed','cancelled':'Cancelled','no-show':'No-show','paid':'Paid','partial':'Part-paid','unpaid':'Unpaid','available':'Available','away':'Away today','inactive':'Inactive'};
+  const labels = {'scheduled':'Scheduled','waiting':'Waiting','called':'Called','absent':'Temporarily absent','in-consultation':'In consultation','completed':'Completed','cancelled':'Cancelled','no-show':'No-show','paid':'Paid','partial':'Part-paid','unpaid':'Unpaid','available':'Available','away':'Away today','inactive':'Inactive'};
   const status = (s) => '<span class="status ' + s + '">' + esc(labels[s] || s) + '</span>';
   const btn = (text, action, id = '', style = 'secondary small', ico = '') => '<button class="button ' + style + '" data-action="' + action + '"' + (id ? ' data-id="' + esc(id) + '"' : '') + '>' + (ico ? icon(ico) : '') + esc(text) + '</button>';
   function matches(p) {const q = ui.search.trim().toLowerCase();return !q || [p.name,p.id,p.phone,p.city].join(' ').toLowerCase().includes(q) || (q.replace(/\D/g,'').length >= 3 && p.phone.replace(/\D/g,'').includes(q.replace(/\D/g,'')));}
@@ -93,6 +95,7 @@
   function visitAction(v) {
     if(v.status==='scheduled')return (v.date===today()?(canBook(doctor(v.doctorId),v.date)?btn('Check in','checkin',v.id,'primary small'):btn('Reschedule','edit-visit',v.id,'secondary small')):btn('Details','visit-detail',v.id));
     if(v.status==='waiting')return btn('Call patient','call',v.id,'secondary small');
+    if(v.status==='absent')return btn('Open token queue','nav-queue',v.id,'secondary small');
     if(v.status==='called')return btn('Open provider','open-provider',v.id,'primary small','stethoscope');
     if(v.status==='in-consultation')return btn('Open provider','open-provider',v.id,'secondary small','stethoscope');
     if(v.status==='completed'){const i=db.invoices.find(i=>i.visitId===v.id);return i?btn(invBalance(i)?'Collect payment':'Receipt',invBalance(i)?'payment':'receipt',i.id,'ghost small'):btn('Create bill','bill-visit',v.id,'ghost small');}
@@ -120,7 +123,7 @@
     const unpaid=db.invoices.reduce((s,i)=>s+invBalance(i),0);
     let list=visitsFor(today()).filter(v=>ui.tab==='all'||(ui.tab==='scheduled'?v.status==='scheduled':['waiting','called','in-consultation'].includes(v.status)));
     return heading('A good day starts here.','Your reception, all in one place. <span class="nowrap">'+dateLabel(today(),{weekday:'long',day:'numeric',month:'long',year:'numeric'})+'</span>',btn('Book a visit','book','','secondary','calendar')+btn('Register patient','register','','primary','plus'))+
-      '<div class="hero-note"><span class="stat-icon teal">'+icon('sparkle')+'</span><div><strong>A smoother journey, from arrival to checkout.</strong><span>Register a patient, manage the queue and collect payments in one connected workspace.</span></div><button class="text-button" data-action="guide">Explore the demo</button></div>'+
+      '<div class="hero-note"><span class="stat-icon teal">'+icon('sparkle')+'</span><div><strong>Andhra Pradesh workflows, connected.</strong><span>Manage patient tokens, prepare insurance documents and keep doctor responses connected to the same case.</span></div><button class="text-button" data-action="guide">Explore the demo</button></div>'+
       '<div class="stats-grid">'+statCard("Today's visits",all.filter(active).length,'<span class="positive">'+all.filter(v=>v.status==='scheduled').length+' upcoming</span> appointments','calendar','blue')+statCard('Waiting now',waiting.length,'<span class="positive">'+all.filter(v=>v.status==='in-consultation').length+' patients</span> in consultation','clock','amber')+statCard('Visits completed',completed.length,'Consultations finished today','checkCircle','teal')+statCard('Collected today',money(collected),money(unpaid)+' outstanding overall','wallet','purple')+'</div>'+
       '<div class="dashboard-grid"><div><section class="panel"><div class="panel-header"><div><h2 class="panel-title">Today’s visits <span class="badge">'+all.length+'</span></h2><p class="panel-subtitle">Every patient. A clear next step.</p></div><button class="text-button" data-action="nav-appointments">View all</button></div><div class="toolbar"><div class="tabs">'+[['all','All visits'],['scheduled','Upcoming'],['arrived','Checked in']].map(([k,n])=>'<button class="tab '+(ui.tab===k?'active':'')+'" data-action="overview-tab" data-id="'+k+'">'+n+'</button>').join('')+'</div>'+doctorSelect()+'</div>'+visitTable(list,6,true)+'<div class="panel-footer"><span class="secondary-text">Showing '+Math.min(list.length,6)+' of '+list.length+' matching visits</span>'+btn('See appointments','nav-appointments','','ghost small')+'</div></section>'+
       '<section class="panel queue-overview"><div class="panel-header"><div><h2 class="panel-title">Waiting room</h2><p class="panel-subtitle">Keep the next patient moving.</p></div>'+btn('Manage queue','nav-queue','','secondary small','queue')+'</div><div class="queue-banner">'+(waiting.length?waiting.slice(0,4).map(v=>{const p=patient(v.patientId);return '<button class="mini-patient" data-action="visit-detail" data-id="'+v.id+'"><span class="token">'+esc(v.token)+'</span><span><strong>'+esc(p.name)+'</strong><span class="secondary-text">'+esc(doctor(v.doctorId).specialty)+'</span></span></button>';}).join(''):empty('The waiting room is clear'))+'</div></section></div>'+
@@ -177,11 +180,13 @@
   function render() {
     renderNav();
     const views={overview,patients:patientsView,providers:providersView,appointments:appointmentsView,queue:queueView,billing:billingView,reports:reportsView};
-    const custom=workspaceModule?.render?.(ui.route,api);
+    const custom=dispatch('render',ui.route,api);
     $('#main').innerHTML=custom || (views[ui.route]||overview)();
     const searchLabel=workspaceKey==='provider'?'Search my patients':ui.route==='providers'?'Search providers':ui.route==='team'?'Search staff':ui.route==='departments'?'Search departments and rooms':ui.route==='audit'?'Search activity':'Search patients, appointments and invoices';
     $('#global-search').placeholder=ui.route==='providers'?'Search providers, specialties or rooms…':ui.route==='team'?'Search names or roles…':ui.route==='departments'?'Search departments or rooms…':ui.route==='audit'?'Search recent activity…':'Find a patient by name or ID…';
     $('#global-search').setAttribute('aria-label',searchLabel);
+    if(ui.route==='queue'){$('#global-search').placeholder='Find a token, patient, doctor or room…';$('#global-search').setAttribute('aria-label','Search tokens, patients, doctors and rooms');}
+    if(ui.route==='insurance'){$('#global-search').placeholder='Find a case, patient or payer…';$('#global-search').setAttribute('aria-label','Search insurance cases');}
     $('#storage-label').textContent=storageOkay?'Shared across workspaces in this browser':'Storage unavailable · changes last for this session';
     document.title=workspace.label+' · CareDesk';
   }
@@ -298,12 +303,12 @@
   }
   function guideModal() {
     const steps=workspaceKey==='provider'?
-      [['Choose your provider','Use Preview as to explore one doctor’s assigned visits.','nav-my-day'],['Call and start a visit','Patients checked in at reception appear in your queue.','nav-my-day'],['Document the consultation','Save a draft, record the plan and complete the visit.','nav-consultations'],['Review patient history','View records for patients assigned to this provider.','nav-my-patients']]:
+      [['Choose your provider','Use Preview as to explore one doctor’s assigned visits.','nav-my-day'],['Call and start a visit','Patients checked in at reception appear in your queue.','nav-my-day'],['Document the consultation','Save a draft, record the plan and complete the visit.','nav-consultations'],['Respond to insurance tasks','Review requested evidence and send a response back to the linked case.','nav-documentation']]:
       workspaceKey==='admin'?
-      [['Set up providers','Manage specialties, consultation rooms, fees and availability.','nav-providers'],['Explore the staff directory','Add and edit fictional staff members and role labels.','nav-team'],['Review departments and rooms','See how active providers are assigned.','nav-departments'],['Follow hospital activity','Review appointments, visits, payments and administrative changes.','nav-audit']]:
-      [['Register a patient','Add a fictional patient, or choose one from the directory.','register'],['Book and check in','Schedule a 15-minute visit, or add a walk-in to today’s queue.','book'],['Hand over to the provider','Call a patient, then open their Provider Portal to document the visit.','nav-queue'],['Collect payment','Completed visits return to reception for billing and a printable receipt.','nav-billing']];
+      [['Set up providers','Manage specialties, consultation rooms, fees and availability.','nav-providers'],['Set AP queue preferences','Choose Telugu, English or bilingual token displays.','nav-ap-settings'],['Review payer profiles','Edit demonstration rule versions, owners and checklist guidance.','nav-ap-settings'],['Follow hospital activity','Review appointments, visits, payments and administrative changes.','nav-audit']]:
+      [['Manage patient tokens','Call, recall, print slips and handle temporary absence.','nav-queue'],['Review an insurance case','Open AP-104 and run the simulated workflow assistant.','nav-insurance'],['Complete the doctor handoff','Use the provider-task link to supply the requested sample evidence.','nav-insurance'],['Explore payer responses','Review the packet, then simulate a query or authorization.','nav-insurance']];
     openModal('Explore '+workspace.label,'A connected hospital workflow with fictional sample data.',
-      '<div class="guide-steps">'+steps.map(([n,t,a],idx)=>'<button class="guide-step" data-action="'+a+'"><span class="guide-step-number">'+(idx+1)+'</span><span><strong>'+n+'</strong><span>'+t+'</span></span>'+icon('chevron')+'</button>').join('')+'</div><div class="form-message"><strong>About this prototype</strong><p>Use fictional information only. Changes are saved in this browser and shared across its three workspaces. Role labels are for the demo; they do not restrict access. This prototype does not send messages, create real orders or process payments.</p></div>',btn('Switch workspace','workspace-menu')+btn('Start exploring','close-modal','','primary'));
+      '<div class="guide-steps">'+steps.map(([n,t,a],idx)=>'<button class="guide-step" data-action="'+a+'"><span class="guide-step-number">'+(idx+1)+'</span><span><strong>'+n+'</strong><span>'+t+'</span></span>'+icon('chevron')+'</button>').join('')+'</div><div class="form-message"><strong>About this prototype</strong><p>Use fictional information only. Changes are saved in this browser and shared across its three workspaces. Role labels are for the demo; they do not restrict access. Workflow assistance and payer responses are simulations. This prototype does not send documents or messages, create real orders or process payments.</p></div>',btn('Switch workspace','workspace-menu')+btn('Start exploring','close-modal','','primary'));
   }
   function ensureInvoice(v) {
     let i=db.invoices.find(i=>i.visitId===v.id);if(i)return i;
@@ -315,13 +320,14 @@
     if(v.status!=='scheduled'){toast('This patient is already checked in or the visit is closed.',true);return false;}
     if(v.date!==today()){toast('Only today’s appointments can be checked in.',true);return false;}
     if(!canBook(doctor(v.doctorId),v.date)){toast('This provider is inactive or away today. Reschedule the visit with an available provider.',true);return false;}
-    const next=Math.max(0,...db.visits.filter(x=>x.date===today()&&x.token).map(x=>Number(x.token.replace(/\D/g,''))||0))+1;
-    v.status='waiting';v.checkInAt=new Date().toISOString();v.token='A'+String(next).padStart(3,'0');ensureInvoice(v);log(patient(v.patientId).name+' checked in · '+v.token,'checkin');return true;
+    v.status='waiting';v.checkInAt=new Date().toISOString();window.CareDeskOps.allocateToken(api,v);ensureInvoice(v);log(patient(v.patientId).name+' checked in · '+v.token,'checkin');return true;
   }
   function transition(id,next) {
     const v=visit(id);if(!v)return;
-    const allowed={waiting:['called'],called:['in-consultation','waiting'],'in-consultation':['completed'],scheduled:['cancelled','no-show']};
+    const allowed={waiting:['called'],called:['in-consultation','waiting'],absent:['waiting'],'in-consultation':['completed'],scheduled:['cancelled','no-show']};
     if(!(allowed[v.status]||[]).includes(next)){toast('This visit has already changed. Please review its current status.',true);return;}
+    if(next==='called') {if(window.CareDeskTokens?.requestCall){window.CareDeskTokens.requestCall(id,api);return;}try{window.CareDeskOps.queueAction(api,'call',id);closeModal();persist();render();toast(v.token+' called · Room '+doctor(v.doctorId).room);}catch(error){toast(error.message,true);}return;}
+    if(next==='in-consultation'&&v.date!==today()){toast('Only today’s checked-in visits can start a consultation.',true);return;}
     if(next==='in-consultation'&&db.visits.some(x=>x.date===v.date&&x.doctorId===v.doctorId&&x.status==='in-consultation')){toast(doctor(v.doctorId).name+' is already in a consultation. Complete that visit first.',true);return;}
     const prior={status:v.status,completedAt:v.completedAt};
     v.status=next;if(next==='completed')v.completedAt=new Date().toISOString();
@@ -349,7 +355,7 @@
     if(link){const route=link.getAttribute('href').slice(1);if(routes.includes(route)){e.preventDefault();closeModal();navigate(route);return;}}
     const el=e.target.closest('[data-action]');if(!el)return;const a=el.dataset.action,id=el.dataset.id;
     if(a.startsWith('nav-')){closeModal();navigate(a.slice(4));return;}
-    if(workspaceModule?.action?.(a,id,el,api))return;
+    if(dispatch('action',a,id,el,api))return;
     const map={
       'workspace-menu':workspaceMenu,'share-workspace':shareWorkspace,'copy-workspace':copyWorkspace,
       'open-provider':()=>{const v=visit(id);if(v)location.href='/provider/?doctor='+encodeURIComponent(v.doctorId)+'#my-day';},
@@ -362,16 +368,16 @@
       call:()=>transition(id,'called'),start:()=>transition(id,'in-consultation'),complete:()=>transition(id,'completed'),'return-queue':()=>transition(id,'waiting'),undo:undoTransition,
       'cancel-confirm':()=>confirmVisit(id,'cancelled'),'noshow-confirm':()=>confirmVisit(id,'no-show'),'cancel-visit':()=>transition(id,'cancelled'),'noshow-visit':()=>transition(id,'no-show'),
       'overview-tab':()=>{ui.tab=id;render();},'appointment-tab':()=>{ui.tab=id;render();},'billing-filter':()=>{ui.billing=id;render();},
-      'prev-date':()=>{const d=new Date(ui.date+'T12:00:00');d.setDate(d.getDate()-1);ui.date=localDate(d);render();},'next-date':()=>{const d=new Date(ui.date+'T12:00:00');d.setDate(d.getDate()+1);ui.date=localDate(d);render();},today:()=>{ui.date=today();render();},
+      'prev-date':()=>{ui.date=window.CareDeskOps.shiftDate(ui.date,-1);render();},'next-date':()=>{ui.date=window.CareDeskOps.shiftDate(ui.date,1);render();},today:()=>{ui.date=today();render();},
       'export-summary':downloadSummary,
       print:()=>{$('#print-receipt').innerHTML=receiptBody(invoice(id));window.print();},
-      'reset-confirm':()=>openModal('Reset the demo?','Start again with the original sample patients.','<p>This removes your demo changes in this browser, across all three workspaces, including new patients, visits, notes, staff and payment records.</p>',btn('Keep my changes','close-modal')+btn('Reset demo','reset','','danger')),
+      'reset-confirm':()=>openModal('Reset the demo?','Start again with the original sample patients.','<p>This removes your demo changes in this browser, across all three workspaces, including patients, visits, clinical notes, insurance cases, documentation tasks, staff and payment records.</p>',btn('Keep my changes','close-modal')+btn('Reset demo','reset','','danger')),
       reset:()=>{db=window.CareDeskSeed();normalizeAll();pendingUndo=null;ui.search='';ui.providers='all';$('#global-search').value='';persist();closeModal();navigate(workspace.home);toast('The demo is ready for a fresh start.');}
     };
     if(map[a])map[a]();
   });
   document.addEventListener('input',e=>{
-    if(workspaceModule?.input?.(e,api))return;
+    if(dispatch('input',e,api))return;
     if(e.target.id==='global-search'){ui.search=e.target.value;render();}
     if(e.target.closest('#register-form')&&['name','phone'].includes(e.target.name)) {
       const form=$('#register-form'),dups=duplicateMatches(form.elements.name.value,form.elements.phone.value),warn=$('#duplicate-warning'),confirm=$('#duplicate-confirm');
@@ -385,7 +391,7 @@
     if(e.target.closest('#invoice-form')) {const f=$('#invoice-form');$('#new-invoice-total').textContent=money(Math.max(0,Number(f.elements.price.value)*Number(f.elements.quantity.value)-Number(f.elements.discount.value)));}
   });
   document.addEventListener('change',e=>{
-    if(workspaceModule?.change?.(e,api))return;
+    if(dispatch('change',e,api))return;
     if(e.target.id==='doctor-filter'){ui.doctor=e.target.value;render();}
     if(e.target.id==='view-date'&&e.target.value){ui.date=e.target.value;render();}
     if(e.target.id==='f-doctorId')updateBookingFee();
@@ -393,7 +399,7 @@
   });
   document.addEventListener('submit',e=>{
     e.preventDefault();const f=e.target;if(!f.checkValidity()){f.reportValidity();return;}const data=Object.fromEntries(new FormData(f));if(e.submitter?.name)data[e.submitter.name]=e.submitter.value;pendingUndo=null;document.querySelectorAll('.toast-action').forEach(button=>button.remove());
-    if(workspaceModule?.submit?.(f,data,api,e))return;
+    if(dispatch('submit',f,data,api,e))return;
     if(f.id==='provider-form') {
       const d=f.dataset.provider?doctor(f.dataset.provider):null,name=data.providerName.trim(),specialtyInput=data.specialty.trim(),room=data.room.trim(),fee=Number(data.fee),phone=data.providerPhone.trim(),digits=phone.replace(/\D/g,'');
       if(name.replace(/^Dr\.?\s*/i,'').trim().length<2)return formError('Enter the provider’s name.');
@@ -430,6 +436,7 @@
       if(db.visits.some(x=>x.id!==v?.id&&x.patientId===p.id&&x.date===data.date&&x.time===data.time&&active(x)))return formError('This patient already has an appointment at that time.');
       const record=v||{id:'V'+db.nextVisit++,status:'scheduled',token:null,checkInAt:null,completedAt:null,createdAt:new Date().toISOString()};
       const consultationFee=v&&v.doctorId===d.id?(v.consultationFee??d.fee):d.fee;
+      try {if(v)window.CareDeskOps.reassignVisitDoctor(api,v,d.id);}catch(error){return formError(error.message);}
       Object.assign(record,{patientId:p.id,doctorId:d.id,date:data.date,time:data.time,type:data.type,notes:data.notes.trim(),consultationFee});if(!v)db.visits.push(record);
       if(data.walkin==='true')checkIn(record);else log(p.name+' · '+(v?'appointment rescheduled':'appointment booked'),'appointment');
       persist();closeModal();render();toast(data.walkin==='true'?p.name+' checked in · '+record.token:v?'Appointment updated.':'Appointment booked for '+dateLabel(data.date)+' at '+timeLabel(data.time));
@@ -460,7 +467,7 @@
       if(nodes.length){const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}
     }
   });
-  const api = {get db(){return db;},get ui(){return ui;},workspace:workspaceKey,$,esc,icon,today,localDate,dateLabel,timeLabel,money,ago,initials,status,btn,avatar,heading,statCard,empty,patient,doctor,visit,invoice,invBalance,invTotal,active,providerState,providerAway,canBook,patientDetail,providerModal,openModal,closeModal,formError,field,input,errorBox,formFooter,toast,log,persist,render,navigate,ensureInvoice,transition};
+  const api = {get db(){return db;},get ui(){return ui;},workspace:workspaceKey,ops:window.CareDeskOps,$,esc,icon,today,localDate,dateLabel,timeLabel,money,ago,initials,status,btn,avatar,heading,statCard,empty,patient,doctor,visit,invoice,invBalance,invTotal,active,providerState,providerAway,canBook,patientDetail,providerModal,openModal,closeModal,formError,field,input,errorBox,formFooter,toast,log,persist,render,navigate,ensureInvoice,transition};
   function normalizeAll() {
     normalizeProviderData();
     modules.forEach(module=>module.normalize?.(api));

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f2530">
+  <meta name="description" content="CareDesk demonstration token display. Shows token numbers and room destinations using fictional data in this browser.">
+  <title>Patient token display · CareDesk</title>
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="../tokens.css">
+  <script defer src="../operations.js"></script>
+  <script defer src="../data.js"></script>
+  <script defer src="../display.js"></script>
+</head>
+<body class="display-page">
+  <header class="display-header">
+    <div class="display-brand"><span class="brand-mark" aria-hidden="true">✚</span><div><strong class="display-hospital" id="display-hospital">Meadow Hospital</strong><span class="display-tagline" id="display-tagline">Patient token display / రోగుల టోకెన్ ప్రదర్శన</span></div></div>
+    <div class="display-controls"><label class="sr-only" for="display-language">Display language / భాష</label><select class="select" id="display-language"><option value="bilingual">English + తెలుగు</option><option value="en">English</option><option value="te">తెలుగు</option></select><button class="button secondary small" id="display-refresh" type="button">Refresh</button><button class="button secondary small" id="display-fullscreen" type="button">Full screen</button></div>
+  </header>
+  <main class="display-main">
+    <section class="display-heading"><div><div class="display-kicker" id="display-kicker">LIVE TOKEN BOARD · DEMO</div><h1 id="display-title">Please watch for your token.</h1></div><div class="display-clock"><strong id="display-time"></strong><span id="display-date"></span></div></section>
+    <div class="display-room-grid" id="display-rooms" aria-live="polite" aria-atomic="false"></div>
+    <aside class="display-footer"><p id="display-instruction">Please go to the room shown when your token is called.</p><p id="display-absence">Missed your token? Please speak to reception.</p></aside>
+    <div class="display-demo-line"><span id="display-source">Demo display · same browser</span><span id="display-updated"></span><a href="/front-office/#queue" id="display-return">Open reception workspace</a></div>
+  </main>
+  <div id="display-message" class="display-live-announcement" role="status" hidden></div>
+</body>
+</html>

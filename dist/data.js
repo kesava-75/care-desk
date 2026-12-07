@@ -4,16 +4,8 @@
 
   window.CareDeskSeed = function () {
     const now = new Date();
-    const localDate = function (value) {
-      const year = value.getFullYear();
-      const month = String(value.getMonth() + 1).padStart(2, "0");
-      const day = String(value.getDate()).padStart(2, "0");
-      return year + "-" + month + "-" + day;
-    };
-    const today = localDate(now);
-    const tomorrowDate = new Date(now);
-    tomorrowDate.setDate(tomorrowDate.getDate() + 1);
-    const tomorrow = localDate(tomorrowDate);
+    const today = window.CareDeskOps.serviceDate(now);
+    const tomorrow = window.CareDeskOps.shiftDate(today, 1);
     const minutesAgo = function (minutes) {
       return new Date(now.getTime() - minutes * 60000).toISOString();
     };
@@ -22,30 +14,30 @@
     };
 
     const patientRows = [
-      ["Meera Nair", 42, "Female", "Vellore", "O+"],
-      ["Arjun Rao", 58, "Male", "Katpadi", "B+"],
-      ["Ananya Menon", 9, "Female", "Vellore", "A+"],
-      ["Ravi Kumar", 36, "Male", "Ranipet", "O+"],
-      ["Lakshmi Devi", 64, "Female", "Vellore", "B+"],
-      ["Suresh Babu", 51, "Male", "Katpadi", "A+"],
-      ["Aarav Shah", 7, "Male", "Vellore", "O+"],
-      ["Priya Raman", 33, "Female", "Arcot", "AB+"],
-      ["Devika Iyer", 29, "Female", "Vellore", "A-"],
-      ["Manoj Das", 47, "Male", "Gudiyatham", "B+"],
-      ["Nila Krishnan", 12, "Female", "Katpadi", "O+"],
-      ["Karthik Reddy", 39, "Male", "Ranipet", "AB+"],
-      ["Farah Ali", 31, "Female", "Vellore", "O-"],
-      ["Vijay Prakash", 62, "Male", "Arcot", "B+"],
-      ["Ishaan Patel", 5, "Male", "Katpadi", "A+"],
-      ["Shalini Bose", 44, "Female", "Vellore", "O+"],
-      ["Rohit Mehta", 28, "Male", "Ranipet", "B-"],
-      ["Kavitha Suresh", 55, "Female", "Vellore", "AB+"],
-      ["Diya Kapoor", 11, "Female", "Katpadi", "O+"],
-      ["Naveen Joseph", 46, "Male", "Gudiyatham", "A+"],
-      ["Aditi Anand", 24, "Female", "Vellore", "B+"],
-      ["Harish Nair", 59, "Male", "Arcot", "O+"],
-      ["Tara Varma", 8, "Female", "Katpadi", "A+"],
-      ["Deepak Sen", 40, "Male", "Ranipet", "AB-"],
+      ["Meera Nair", 42, "Female", "Nellore", "O+"],
+      ["Arjun Rao", 58, "Male", "Kavali", "B+"],
+      ["Ananya Menon", 9, "Female", "Nellore", "A+"],
+      ["Ravi Kumar", 36, "Male", "Ongole", "O+"],
+      ["Lakshmi Devi", 64, "Female", "Nellore", "B+"],
+      ["Suresh Babu", 51, "Male", "Kavali", "A+"],
+      ["Aarav Shah", 7, "Male", "Nellore", "O+"],
+      ["Priya Raman", 33, "Female", "Tirupati", "AB+"],
+      ["Devika Iyer", 29, "Female", "Nellore", "A-"],
+      ["Manoj Das", 47, "Male", "Guntur", "B+"],
+      ["Nila Krishnan", 12, "Female", "Kavali", "O+"],
+      ["Karthik Reddy", 39, "Male", "Ongole", "AB+"],
+      ["Farah Ali", 31, "Female", "Nellore", "O-"],
+      ["Vijay Prakash", 62, "Male", "Tirupati", "B+"],
+      ["Ishaan Patel", 5, "Male", "Kavali", "A+"],
+      ["Shalini Bose", 44, "Female", "Nellore", "O+"],
+      ["Rohit Mehta", 28, "Male", "Ongole", "B-"],
+      ["Kavitha Suresh", 55, "Female", "Nellore", "AB+"],
+      ["Diya Kapoor", 11, "Female", "Kavali", "O+"],
+      ["Naveen Joseph", 46, "Male", "Guntur", "A+"],
+      ["Aditi Anand", 24, "Female", "Nellore", "B+"],
+      ["Harish Nair", 59, "Male", "Tirupati", "O+"],
+      ["Tara Varma", 8, "Female", "Kavali", "A+"],
+      ["Deepak Sen", 40, "Male", "Ongole", "AB-"],
     ];
 
     const patients = patientRows.map(function (row, index) {
@@ -142,7 +134,7 @@
         time: row[1],
         type: [4, 5, 9, 13, 17].includes(index) ? "Follow-up" : "Consultation",
         status: row[2],
-        token: row[3] === null ? null : "A" + String(index + 1).padStart(3, "0"),
+        token: row[3] === null ? null : ({D1:"GM",D2:"CARD",D3:"PED",D4:"ORTHO"}[row[0]]) + "-" + String(Math.floor(index / 4) + 1).padStart(3, "0"),
         checkInAt: row[3] === null ? null : minutesAgo(row[3]),
         completedAt: row[4] === null ? null : minutesAgo(row[4]),
         notes: index === 6 ? "Accompanied by parent." : index === 7 ? "Walk-in visit." : "",
@@ -182,7 +174,7 @@
 
     const activity = [
       { id: "ACT1004", message: "Naveen Joseph's appointment confirmed for 11:00.", at: minutesAgo(2), type: "appointment" },
-      { id: "ACT1003", message: "Karthik Reddy checked in · token A012.", at: minutesAgo(5), type: "checkin" },
+      { id: "ACT1003", message: "Karthik Reddy checked in · token ORTHO-003.", at: minutesAgo(5), type: "checkin" },
       { id: "ACT1002", message: "₹400 payment recorded for Suresh Babu via UPI.", at: minutesAgo(35), type: "payment" },
       { id: "ACT1001", message: "Deepak Sen registered as P1024.", at: minutesAgo(8), type: "registration" },
     ].sort(function (a, b) { return new Date(b.at) - new Date(a.at); });

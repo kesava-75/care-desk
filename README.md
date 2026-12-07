@@ -1,17 +1,53 @@
-# CareDesk · Three hospital workspaces
+# CareDesk · Andhra Pradesh hospital workspaces
 
-A shareable hospital application prototype with three focused workspaces and fictional Meadow Hospital sample data. India-oriented examples use INR and 15-minute appointment slots.
+A shareable hospital application prototype with three focused workspaces and fictional Meadow Hospital sample data. The Andhra Pradesh configuration adds Telugu/English token operations and private/TPA plus Dr NTR Vaidya Seva / AB PM-JAY insurance coordination. Examples use INR, 15-minute appointment slots and the hospital service date in Asia/Kolkata.
 
 ## Entry points
 
 | Path | Workspace | Main workflows |
 | --- | --- | --- |
 | `/` | Workspace hub | Open or copy a link to any workspace |
-| `/front-office/` | Front Office | Patient registration, appointments, check-in, live queue, billing, receipts, daily summary |
-| `/provider/` | Provider Portal | Preview a physician's day, assigned patient history, consultation drafts, documentation, completion |
-| `/admin/` | Administration | Provider records and fees, staff directory, departments and rooms, daily summary, activity, hospital display name |
+| `/front-office/` | Front Office | Registration, appointments, check-in, bilingual token operations, Insurance Desk, billing, receipts and summary |
+| `/provider/` | Provider Portal | Physician queue, consultation notes, insurance documentation tasks and completion |
+| `/admin/` | Administration | Providers, staff, rooms, AP workflow settings, payer profile versions, activity and operational metrics |
+| `/display/` | Waiting-room display | Token numbers, rooms, queue status and English/Telugu language control |
 
 Every workspace includes a switcher, a direct share link, a walkthrough and a reset control. Old root links such as `/#providers` redirect to the correct workspace. Optional `?doctor=D3` links select a provider or appointment filter.
+
+Direct workflow routes: `/front-office/#insurance`, `/front-office/#queue`, `/provider/#documentation` and `/admin/#ap-settings`. A provider task link can include `?doctor=D1&case=AP-104#documentation`.
+
+## Andhra Pradesh insurance demonstration
+
+The Insurance Desk shares cases and documentation tasks with the Provider Portal. Eligibility, preauthorization, discharge authorization and claim payment have independent statuses and references. A recorded authorization does not mark a claim paid or alter the separate OPD invoice.
+
+Four fictional scenarios are added without replacing existing browser records:
+
+| Case | Route | Starting point |
+| --- | --- | --- |
+| `PR-101` | Private / TPA | Billing estimate missing |
+| `AP-104` | AP government scheme | Doctor clinical evidence missing; start here for the connected handoff |
+| `PR-102` | Private / TPA | Submitted request; ready to simulate a query, approval or decline |
+| `AP-105` | AP government scheme | Preauthorization recorded; discharge summary requested |
+
+The deterministic **Workflow assistant · simulated** checks the current checklist and creates owner-specific tasks. It does not call an LLM, extract uploaded files, determine clinical necessity or decide real coverage. Nonclinical sample documents are received and reviewed at the desk. Doctors provide clinical responses in their scoped Documentation tasks page; those responses are separate from consultation notes and use revision checks.
+
+After all required evidence is reviewed, a coordinator must explicitly confirm the packet before a simulated submission. Payer simulation controls demonstrate queries, decisions, final authorization and settlement. All reference numbers are marked `DEMO`. Submission revisions reject stale review forms. Changing the doctor on a draft/query case reassigns its tasks and requires the new doctor to review clinical evidence; existing responses are retained in the record. Submitted/authorized packets keep their treating-doctor assignment fixed in this prototype.
+
+Payer profiles capture demonstration version, effective date, coordinator and checklist guidance. New cases snapshot the profile. Editing a profile leaves existing case snapshots intact. Package names, amounts and requirements are illustrative; this demo does not configure current benefit limits, hospital empanelment or regulator/scheme approval deadlines.
+
+Workflow references used for design:
+
+- [AIIMS Mangalagiri, January 2025 documentation tender for Dr NTR Vaidya Seva / PM-JAY](https://www.aiimsmangalagiri.edu.in/wp-content/uploads/2025/01/Tender-Document-3.pdf): a hospital-specific structural workflow reference, not universal current AP policy.
+- [Union Health Ministry, August 2024 parliamentary response](https://sansad.in/getFile/lsapps/loksabhaquestions/annex/182/AU2046_4SzWn3.pdf?source=lsapps): describes PM-JAY convergence with the state scheme.
+- [HDFC ERGO cashless claims workflow](https://www.hdfcergo.com/claim/register-health-insurance-claim/cashless-claims): an example private-payer process, not a universal checklist.
+
+## Token operations
+
+New tokens use doctor-specific prefixes and a daily sequence, such as `GM-004` or `PED-004`. Existing issued tokens are preserved during migration. Reprinting and temporary absence never allocate a second token. Returning patients keep their original arrival time and token.
+
+Front Office and the Provider Portal support call, recall, temporary absence with a reason, rejoin, and pause/resume. Calling ahead of arrival order requires a staff-recorded reason; clinical priority is not assigned by AI. A doctor cannot have two patients called/in consultation concurrently. Pausing stops new calls while existing consultations may finish.
+
+The display shows only tokens, rooms and operational queue states, with no patient names, patient IDs, clinical notes, insurance data or absence reasons. It reads the same browser's data and responds to storage events. Token slips are always bilingual. The optional staff **Announce token** control uses voices available on the device and reports fallback when Telugu speech is unavailable. No messages are sent.
 
 ## Connected journey
 
@@ -26,7 +62,7 @@ Providers are managed in Administration → Providers. Inactive or away provider
 
 ## Demo data and storage
 
-`dist/data.js` creates 24 fictional patients, four doctors, 24 visits and sample invoices relative to the current browser date. Administration adds a fictional staff roster on first load. All three workspaces use the same browser-local storage key, `caredesk-front-office-demo-v1`, with additive normalization so earlier prototype records remain usable.
+`dist/data.js` creates 24 fictional patients, four doctors, 24 visits and sample invoices relative to the current hospital service date. New sample addresses use Andhra Pradesh towns. Administration adds a fictional staff roster on first load. `operations.js` adds the four insurance cases, task records, payer profiles and queue preferences. All workspaces use the same browser-local storage key, `caredesk-front-office-demo-v1`, with additive normalization so earlier prototype records remain usable.
 
 Changes propagate to other open tabs on the same origin through browser storage events. Each visitor/browser has a separate demo. Sharing a URL does not share local edits. Reset restores the fictional records across all three workspaces in that browser. Consultation revision checks prevent an old open form from overwriting a newer saved note; this is not a collaborative server database.
 
@@ -35,6 +71,10 @@ Changes propagate to other open tabs on the same origin through browser storage 
 Serve `dist` as a static site; no dependencies or build are required. `.openai/hosting.json` points to `dist`. The three entry HTML pages load shared `data.js`, `app.js`, `styles.css` and `workspace.css`. The provider and administration modules add their own views and styles. The root hub uses `hub.js`.
 
 - `app.js`: shared data, reception workflows, provider management, role navigation, dialogs and persistence.
+- `operations.js`: shared insurance state transitions, task ownership, review gates, migrations, token numbering, queue rules and IST dates.
+- `insurance.js` / `insurance.css`: Front Office Insurance Desk and clearly labeled workflow/payer simulations.
+- `tokens.js` / `tokens.css`: bilingual token desk, printed slips and optional device speech.
+- `display.js` / `display/index.html`: token-only waiting-room display.
 - `provider.js` / `provider.css`: doctor-facing views and documentation.
 - `admin.js` / `admin.css`: operational overview, staff, departments, room assignments and activity.
 - `workspace.css`: shared workspace navigation, themes and the public hub.
@@ -43,8 +83,10 @@ Serve `dist` as a static site; no dependencies or build are required. `.openai/h
 
 The published demo is public so anyone with a link can explore all three workspaces. Role labels and the physician selector are previews, not authenticated roles or access controls. The staff directory does not send invitations or create accounts. Use fictional information only.
 
-There is no server database, EHR, insurance verification, messaging, payment gateway, clinical decision support, signed clinical record or production audit trail. Payment actions record demo amounts only. The activity panel shows recent prototype actions. Data is browser-local and should not be used for real hospital operations.
+There is no server database, EHR connection, real insurance verification, payer integration, OCR, LLM service, messaging gateway, payment gateway, clinical decision support, signed clinical record or production audit trail. Payment actions record demo amounts only. The activity panel shows recent prototype actions. Data is browser-local and should not be used for real hospital operations. Cross-device/multi-user concurrency requires an authoritative backend; localStorage is not a production queue service.
 
 ## Verification
 
-Browser checks cover reception check-in and doctor handoff, draft saving and completion, immediate status updates in another front-office tab, staff creation, department views and copied share URLs. Module checks cover ownership validation, stale consultation drafts, completion requirements, migration and escaping. JavaScript syntax and local asset references are checked before publication. Responsive layouts are reviewed at desktop and 390px mobile width.
+The existing workspaces were verified for registration/check-in, doctor handoff, consultation completion, billing, staff management and desktop/mobile navigation. AP browser checks cover the insurance doctor response appearing immediately in the Front Office tab, review confirmation, submission, query/response/resubmission, partial authorization, absent/rejoin/call, token-slip preview, public-display updates and Admin language changes propagating to the display.
+
+Run `node tests/operations.test.cjs` for the full simulated insurance lifecycle, required evidence and review gates, task ownership/stale responses, payer-profile snapshots, treating-doctor reassignment, additive migration, insurance/OPD financial isolation, queue control/override rules, duplicate-token prevention and IST date boundaries. Module integration checks also exercise case creation and the discharge/claim/payment UI actions. JavaScript syntax, whitespace and local asset references are checked before publication.

@@ -2,7 +2,8 @@
   'use strict';
 
   const ROLES = ['Front Office', 'Provider', 'Administrator'];
-  const OWNED_ROUTES = ['admin-overview', 'team', 'departments', 'audit'];
+  const OWNED_ROUTES = ['admin-overview', 'team', 'departments', 'audit', 'ap-settings'];
+  const operations = api => api.ops || window.CareDeskOps;
   const state = { teamStatus: 'all', teamRole: 'all', departmentTab: 'departments', activityType: 'all', activityPeriod: 'all' };
   const roleColor = (role) => role === 'Administrator' ? 'purple' : role === 'Provider' ? 'teal' : 'blue';
   const clean = (value) => String(value ?? '').trim();
@@ -13,10 +14,11 @@
   const EVENT_NAMES = {
     registration: 'Patient registration', appointment: 'Appointments', checkin: 'Check-in',
     payment: 'Billing', provider: 'Provider changes', team: 'Team changes',
-    settings: 'Hospital settings', clinical: 'Clinical notes', consultation: 'Consultations'
+    settings: 'Hospital settings', clinical: 'Clinical notes', consultation: 'Consultations',
+    queue: 'Tokens & queues', insurance: 'Insurance simulation', documentation: 'Documentation tasks', 'payer-rules': 'Demo payer rules'
   };
   const eventName = (type) => EVENT_NAMES[type] || (clean(type) ? clean(type).replace(/[-_]/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) : 'Other activity');
-  const eventIcon = (type) => ({ registration: 'users', appointment: 'calendar', checkin: 'checkCircle', payment: 'wallet', provider: 'stethoscope', team: 'users', settings: 'hospital', clinical: 'receipt', consultation: 'stethoscope' }[type] || 'clock');
+  const eventIcon = (type) => ({ registration: 'users', appointment: 'calendar', checkin: 'checkCircle', payment: 'wallet', provider: 'stethoscope', team: 'users', settings: 'hospital', clinical: 'receipt', consultation: 'stethoscope', queue: 'queue', insurance: 'receipt', documentation: 'receipt', 'payer-rules': 'hospital' }[type] || 'clock');
   const safeDate = (value) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? null : date; };
   const eventTime = (event) => safeDate(event.at)?.getTime() || 0;
 
@@ -57,8 +59,8 @@
 
   const errorBox = '<div id="admin-form-message" class="form-message error" hidden role="alert"></div>';
 
-  function formError(api, message) {
-    const el = api.$('#admin-form-message');
+  function formError(api, message, selector = '#admin-form-message') {
+    const el = api.$(selector);
     if (el) {
       el.textContent = message;
       el.hidden = false;
@@ -88,9 +90,54 @@
     return '<div class="admin-event-list' + (compact ? ' compact' : '') + '">' + events.map((event) => {
       const date = safeDate(event.at);
       const day = date ? api.dateLabel(api.localDate(date), { day: 'numeric', month: 'short' }) : 'Date unavailable';
-      const time = date ? date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '';
+      const time = date ? date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : '';
       return '<article class="admin-event"><span class="admin-event-icon">' + api.icon(eventIcon(event.type)) + '</span><div class="admin-event-copy"><p>' + api.esc(event.message || 'Demo activity') + '</p><span>' + api.esc(eventName(event.type)) + (compact && date ? ' · ' + api.esc(api.ago(event.at)) : '') + '</span></div>' + (!compact ? '<time class="admin-event-time"' + (date ? ' datetime="' + api.esc(date.toISOString()) + '"' : '') + '><strong>' + api.esc(time) + '</strong><span>' + api.esc(day) + '</span></time>' : '') + '</article>';
     }).join('') + '</div>';
+  }
+
+  function insuranceOverview(api) {
+    const cases = api.db.insuranceCases || [], ops = operations(api);
+    if (!ops?.summary) return '';
+    const waitingDocuments = cases.filter(c => c.claim.status !== 'paid' && c.preauth.status !== 'declined' && ops.summary(c, api).missing.length);
+    const awaitingPayer = cases.filter(c => c.preauth.status === 'submitted' || c.discharge.status === 'submitted');
+    const settlement = cases.filter(c => c.claim.status === 'submitted');
+    return '<section class="panel admin-insurance-overview"><div class="panel-header"><div><h2 class="panel-title">Insurance operations <span class="admin-simulation-tag">Simulation</span></h2><p class="panel-subtitle">Private insurance and Andhra Pradesh scheme cases</p></div>' +
+      api.btn('Open insurance desk', 'admin-open', 'insurance', 'ghost small') + '</div><div class="admin-insurance-metrics">' +
+      [['Awaiting documents', waitingDocuments.length, 'Required evidence is not yet reviewed'], ['Awaiting payer', awaitingPayer.length, 'Simulated authorization response pending'], ['Settlement pending', settlement.length, 'Submitted demo claims awaiting payment']].map(([label, value, note]) => '<div><span>' + label + '</span><strong>' + value + '</strong><p>' + note + '</p></div>').join('') +
+      '</div><div class="admin-insurance-footer"><span>' + cases.length + ' fictional cases · no live payer connection</span>' + api.btn('AP settings & rules', 'admin-open', 'ap-settings', 'ghost small') + '</div></section>';
+  }
+
+  function sourceLink(profile, api) {
+    let url;
+    try { url = new URL(profile.sourceUrl); } catch { return '<span class="muted">No reference source configured</span>'; }
+    if (!['https:', 'http:'].includes(url.protocol)) return '<span class="muted">No reference source configured</span>';
+    return '<a href="' + api.esc(url.href) + '" target="_blank" rel="noopener noreferrer" class="admin-rule-source">' + api.esc(url.hostname) + '</a>';
+  }
+
+  function apSettings(api) {
+    const settings = api.db.settings, profiles = api.db.payerProfiles || [];
+    return heading(api, 'Andhra Pradesh settings', 'Configure token displays, coordinator guidance and fictional payer profiles.') +
+      '<div class="admin-demo-note">' + api.icon('info') + '<p><strong>Simulation configuration.</strong> These are fictional workflow profiles, not current benefit rules. Reference links do not establish eligibility, empanelment, package coverage or approval. No live payer integration is connected.</p></div>' +
+      '<section class="panel admin-ap-settings"><div class="panel-header"><div><h2 class="panel-title">Hospital operations</h2><p class="panel-subtitle">One service day across all three workspaces</p></div><span class="admin-simulation-tag">AP · IST</span></div><form id="admin-ap-settings-form"><div class="panel-body"><div id="admin-ap-settings-message" class="form-message error" hidden role="alert"></div><div class="form-grid">' +
+      inputField(api, 'Region', 'ap-region', settings.region || 'Andhra Pradesh', 'readonly') +
+      inputField(api, 'Hospital time zone', 'ap-timezone', settings.hospitalTimezone || 'Asia/Kolkata', 'readonly') +
+      api.field('<label for="admin-token-language">Token display language</label>', '<select id="admin-token-language" name="tokenLanguage">' + [['bilingual', 'తెలుగు + English'], ['te', 'తెలుగు'], ['en', 'English']].map(([value, label]) => '<option value="' + value + '"' + (settings.tokenLanguage === value ? ' selected' : '') + '>' + label + '</option>').join('') + '</select>', 'Used by the token display and queue. Printed token slips always show తెలుగు + English.') +
+      api.field('<label for="admin-coordinator-name">Default coordinator name <span class="required">*</span></label>', '<input id="admin-coordinator-name" name="coordinator-name" type="text" value="' + api.esc(settings.coordinatorName || 'Insurance coordinator') + '" required minlength="2" maxlength="80">', 'Used for new cases when the payer profile has no coordinator override. A profile-specific coordinator takes precedence.') +
+      api.field('<label for="admin-recall-policy">Queue recall guidance <span class="required">*</span></label>', '<textarea id="admin-recall-policy" name="recallPolicy" rows="3" required minlength="3" maxlength="300">' + api.esc(settings.recallPolicy || 'Return to original arrival order') + '</textarea>', 'Staff guidance only. Rejoining a token retains its original arrival order.', true) + '</div></div><div class="admin-settings-footer"><span>Existing tokens and case records are preserved.</span><button type="submit" class="button primary">Save operation settings</button></div></form></section>' +
+      '<div class="admin-section-toolbar"><div><h2 class="panel-title">Demo payer rule profiles</h2><p class="panel-subtitle">Versioned setup used when a new case is created</p></div><span class="secondary-text">' + profiles.length + ' profiles</span></div>' +
+      '<div class="admin-rule-grid">' + profiles.map(profile => '<section class="panel admin-rule-card"><div class="admin-rule-header"><span class="admin-department-icon">' + api.icon('receipt') + '</span><div><h2>' + api.esc(profile.label) + '</h2><span class="admin-simulation-tag">Fictional demo profile</span></div></div><dl class="admin-rule-facts"><div><dt>Rule version</dt><dd>' + api.esc(profile.version) + '</dd></div><div><dt>Effective date</dt><dd>' + api.esc(profile.effectiveDate || 'Not specified') + '</dd></div><div><dt>Coordinator</dt><dd>' + api.esc(profile.coordinator || settings.coordinatorName) + '</dd></div><div><dt>Reference source</dt><dd>' + sourceLink(profile, api) + '</dd></div></dl><div class="admin-rule-note"><strong>Checklist guidance</strong><p>' + api.esc(profile.requirementsNote || 'No additional checklist guidance.') + '</p></div><div class="admin-rule-footer">' + api.btn('Edit demo profile', 'admin-edit-payer-rule', profile.id, 'secondary small', 'edit') + '</div></section>').join('') + '</div>' +
+      '<p class="admin-page-note">Profile edits apply to new cases. Existing cases retain their captured rule version, coordinator and checklist guidance. This screen does not configure coverage limits or submit payer requests.</p>';
+  }
+
+  function payerRuleModal(id, api) {
+    const profile = (api.db.payerProfiles || []).find(item => item.id === id);
+    if (!profile) { api.toast('This demo payer profile is no longer available.', true); return; }
+    api.openModal('Edit demo payer profile', profile.label, '<form id="admin-payer-rule-form" data-profile="' + api.esc(id) + '" data-snapshot="' + api.esc(JSON.stringify([profile.version, profile.coordinator, profile.requirementsNote])) + '">' + errorBox +
+      '<div class="admin-modal-note">' + api.icon('info') + '<p>Edit descriptive demo guidance only. Effective date and source are shown for reference; no current coverage amounts or authorization guarantees are configured here.</p></div><div class="form-grid admin-rule-form">' +
+      inputField(api, 'Rule version <span class="required">*</span>', 'rule-version', profile.version, 'required maxlength="60" placeholder="DEMO-2026.12"') +
+      api.field('<label for="admin-rule-coordinator">Coordinator override</label>', '<input id="admin-rule-coordinator" name="rule-coordinator" type="text" value="' + api.esc(profile.coordinator) + '" maxlength="80" placeholder="Use hospital default">', 'Optional. Leave blank to use the hospital’s default coordinator for new cases.') +
+      api.field('<label for="admin-rule-note">Checklist guidance <span class="required">*</span></label>', '<textarea id="admin-rule-note" name="requirementsNote" rows="5" required maxlength="1500">' + api.esc(profile.requirementsNote) + '</textarea>', 'Fictional configuration text. Verify actual programme and payer requirements in their authorized channels before live use.', true) + '</div>' +
+      '<p class="admin-page-note">Existing cases are not changed. New cases capture the updated profile.</p></form>', footer(api, 'Save demo profile', 'admin-payer-rule-form'));
   }
 
   function overview(api) {
@@ -118,7 +165,7 @@
       api.statCard('Visits today', visits.length, inConsultation + ' in consultation · ' + waiting + ' waiting', 'calendar', 'blue') +
       api.statCard('Active team', staff.length, 'Across front office, providers and admin', 'users', 'purple') +
       api.statCard('Collected today', api.money(collected), payments.length + ' recorded payments', 'wallet', 'teal') +
-      api.statCard('Outstanding', api.money(outstanding), 'Remaining balance across all invoices', 'receipt', 'amber') + '</div>' +
+      api.statCard('Outstanding', api.money(outstanding), 'Remaining balance across all invoices', 'receipt', 'amber') + '</div>' + insuranceOverview(api) +
       '<div class="admin-layout"><div class="admin-column"><section class="panel"><div class="panel-header"><div><h2 class="panel-title">Today’s coverage</h2><p class="panel-subtitle">Provider availability across the hospital</p></div>' + api.btn('Manage providers', 'admin-open', 'providers', 'ghost small') + '</div><div class="admin-coverage-summary"><span><i class="admin-dot teal"></i><strong>' + available + '</strong> Available</span><span><i class="admin-dot blue"></i><strong>' + busyProviders + '</strong> In consultation</span><span><i class="admin-dot amber"></i><strong>' + away + '</strong> Away today</span></div><div class="admin-coverage-list">' +
       (departments.length ? departments.map((group) => {
         const members = group.providers.filter(enabled), ready = members.filter((provider) => api.canBook(provider, day)).length;
@@ -126,7 +173,7 @@
       }).join('') : '<p class="admin-empty-copy">Add an active provider to set up your first department.</p>') + '</div>' +
       (needReschedule.length ? '<div class="admin-attention"><span>' + api.icon('calendar') + '</span><div><strong>' + needReschedule.length + ' ' + (needReschedule.length === 1 ? 'appointment needs' : 'appointments need') + ' review</strong><p>Today’s assigned provider is away or inactive. Review the appointments before check-in.</p></div>' + api.btn('Review', 'admin-open', 'appointments', 'secondary small') + '</div>' : '<div class="admin-coverage-note">' + api.icon('checkCircle') + '<span>Today’s scheduled visits have active providers who are not marked away.</span></div>') + '</section>' +
       '<section class="panel"><div class="panel-header"><div><h2 class="panel-title">Manage the hospital</h2><p class="panel-subtitle">Keep your operational setup in one place</p></div></div><div class="admin-shortcuts">' +
-      [['providers', 'stethoscope', 'Provider roster', 'Specialties, fees and availability'], ['team', 'users', 'Team directory', 'Staff roles and provider associations'], ['departments', 'hospital', 'Departments & rooms', 'See consultation room assignments'], ['reports', 'chart', 'Daily summary', 'Review visits and collections']].map(([route, icon, title, subtitle]) => '<button class="admin-shortcut" data-action="admin-open" data-id="' + route + '"><span class="admin-shortcut-icon">' + api.icon(icon) + '</span><span><strong>' + title + '</strong><span>' + subtitle + '</span></span></button>').join('') + '</div></section></div>' +
+      [['providers', 'stethoscope', 'Provider roster', 'Specialties, fees and availability'], ['team', 'users', 'Team directory', 'Staff roles and provider associations'], ['departments', 'hospital', 'Departments & rooms', 'See consultation room assignments'], ['reports', 'chart', 'Daily summary', 'Review visits and collections'], ['ap-settings', 'hospital', 'AP settings & rules', 'Token language and demo payer profiles'], ['insurance', 'receipt', 'Insurance desk', 'Review shared simulated casework']].map(([route, icon, title, subtitle]) => '<button class="admin-shortcut" data-action="admin-open" data-id="' + route + '"><span class="admin-shortcut-icon">' + api.icon(icon) + '</span><span><strong>' + title + '</strong><span>' + subtitle + '</span></span></button>').join('') + '</div></section></div>' +
       '<div class="admin-column"><section class="panel"><div class="panel-header"><div><h2 class="panel-title">Recent activity</h2><p class="panel-subtitle">The latest actions in this demo</p></div>' + api.btn('View all', 'admin-open', 'audit', 'ghost small') + '</div>' + eventRows(api, latest, true) + '</section><section class="panel admin-roster-panel"><div class="panel-header"><div><h2 class="panel-title">Team at a glance</h2><p class="panel-subtitle">Active members in the demo directory</p></div></div><div class="admin-role-summary">' +
       ROLES.map((role) => '<div><span class="admin-role-label ' + roleColor(role) + '">' + api.icon(role === 'Provider' ? 'stethoscope' : 'users') + '</span><span>' + role + '</span><strong>' + staff.filter((member) => member.role === role).length + '</strong></div>').join('') + '</div><div class="admin-panel-note">Directory roles describe the prototype workflows. They do not create sign-in accounts.</div></section></div></div>';
   }
@@ -185,7 +232,7 @@
     });
     return heading(api, 'Activity log', 'Review recent patient, provider and administration actions.') +
       '<div class="admin-demo-note">' + api.icon('clock') + '<p><strong>Demo activity history.</strong> This is a record of recent actions in this browser. Entries are not a verified security audit trail.</p></div>' +
-      '<section class="panel"><div class="panel-header"><div><h2 class="panel-title">Recent activity <span class="badge">' + list.length + '</span></h2><p class="panel-subtitle">Search event descriptions in the top bar.</p></div><span class="secondary-text">' + items.length + ' retained events</span></div><div class="toolbar admin-filter-toolbar"><label class="sr-only" for="admin-activity-type">Activity type</label><select class="select" id="admin-activity-type"><option value="all">All activity types</option>' + types.map((type) => '<option value="' + api.esc(type) + '"' + (state.activityType === type ? ' selected' : '') + '>' + api.esc(eventName(type)) + '</option>').join('') + '</select><label class="sr-only" for="admin-activity-period">Activity period</label><select class="select" id="admin-activity-period"><option value="all"' + (state.activityPeriod === 'all' ? ' selected' : '') + '>All retained dates</option><option value="today"' + (state.activityPeriod === 'today' ? ' selected' : '') + '>Today</option></select>' + api.btn('Clear filters', 'admin-clear-activity', '', 'ghost small') + '</div>' +
+      '<section class="panel"><div class="panel-header"><div><h2 class="panel-title">Recent activity <span class="badge">' + list.length + '</span></h2><p class="panel-subtitle">Search event descriptions in the top bar. Times are shown in IST.</p></div><span class="secondary-text">' + items.length + ' retained events</span></div><div class="toolbar admin-filter-toolbar"><label class="sr-only" for="admin-activity-type">Activity type</label><select class="select" id="admin-activity-type"><option value="all">All activity types</option>' + types.map((type) => '<option value="' + api.esc(type) + '"' + (state.activityType === type ? ' selected' : '') + '>' + api.esc(eventName(type)) + '</option>').join('') + '</select><label class="sr-only" for="admin-activity-period">Activity period</label><select class="select" id="admin-activity-period"><option value="all"' + (state.activityPeriod === 'all' ? ' selected' : '') + '>All retained dates</option><option value="today"' + (state.activityPeriod === 'today' ? ' selected' : '') + '>Today</option></select>' + api.btn('Clear filters', 'admin-clear-activity', '', 'ghost small') + '</div>' +
       (list.length ? eventRows(api, list) : api.empty('No matching activity', 'Try another search, date or activity type.', api.btn('Clear filters', 'admin-clear-activity', '', 'secondary'))) + '</section>';
   }
 
@@ -213,13 +260,13 @@
 
   function render(route, api) {
     if (!OWNED_ROUTES.includes(route)) return '';
-    return ({ 'admin-overview': overview, team, departments, audit }[route])(api);
+    return ({ 'admin-overview': overview, team, departments, audit, 'ap-settings': apSettings }[route])(api);
   }
 
   function action(actionName, id, element, api) {
     if (!actionName.startsWith('admin-')) return false;
     if (actionName === 'admin-open') {
-      const allowed = [...OWNED_ROUTES, 'providers', 'reports', 'appointments'];
+      const allowed = [...OWNED_ROUTES, 'providers', 'reports', 'appointments', 'insurance'];
       if (allowed.includes(id)) { api.closeModal(); clearSearch(api); api.navigate(id); }
     } else if (actionName === 'admin-add-member') memberModal(api);
     else if (actionName === 'admin-edit-member') memberModal(api, id);
@@ -227,6 +274,7 @@
       if (api.doctor(id)) api.providerModal(id);
       else api.toast('This provider record is no longer available.', true);
     } else if (actionName === 'admin-settings') settingsModal(api);
+    else if (actionName === 'admin-edit-payer-rule') payerRuleModal(id, api);
     else if (actionName === 'admin-close') api.closeModal();
     else if (actionName === 'admin-team-filter' && ['all', 'active', 'inactive'].includes(id)) { state.teamStatus = id; api.render(); }
     else if (actionName === 'admin-department-tab' && ['departments', 'rooms'].includes(id)) { state.departmentTab = id; api.render(); }
@@ -251,13 +299,37 @@
   }
 
   function input(event, api) {
-    if (!event.target.closest('#admin-team-form, #admin-settings-form')) return false;
+    if (event.target.closest('#admin-ap-settings-form')) { const error = api.$('#admin-ap-settings-message'); if (error) error.hidden = true; return true; }
+    if (!event.target.closest('#admin-team-form, #admin-settings-form, #admin-payer-rule-form')) return false;
     const error = api.$('#admin-form-message');
     if (error) error.hidden = true;
     return true;
   }
 
   function submit(form, data, api) {
+    if (form.id === 'admin-ap-settings-form') {
+      const language = clean(data.tokenLanguage), coordinator = clean(data['coordinator-name']), policy = clean(data.recallPolicy);
+      if (!['bilingual', 'te', 'en'].includes(language)) { formError(api, 'Choose a token display language.', '#admin-ap-settings-message'); return true; }
+      if (coordinator.length < 2 || coordinator.length > 80) { formError(api, 'Enter a coordinator name between 2 and 80 characters.', '#admin-ap-settings-message'); return true; }
+      if (policy.length < 3 || policy.length > 300) { formError(api, 'Enter queue guidance between 3 and 300 characters.', '#admin-ap-settings-message'); return true; }
+      Object.assign(api.db.settings, { tokenLanguage: language, recallPolicy: policy, coordinatorName: coordinator });
+      api.log('Andhra Pradesh demo operation settings updated · token language ' + language, 'settings');
+      api.persist(); api.render(); api.toast('Operation settings saved. Existing records are unchanged.');
+      return true;
+    }
+    if (form.id === 'admin-payer-rule-form') {
+      const profile = (api.db.payerProfiles || []).find(item => item.id === form.dataset.profile);
+      if (!profile) { formError(api, 'This demo profile is no longer available.'); return true; }
+      if (form.dataset.snapshot !== JSON.stringify([profile.version, profile.coordinator, profile.requirementsNote])) { formError(api, 'This profile changed in another workspace. Close and reopen it before saving.'); return true; }
+      const version = clean(data['rule-version']), coordinator = clean(data['rule-coordinator']), note = clean(data.requirementsNote);
+      if (!/^DEMO[-A-Za-z0-9._]{1,55}$/i.test(version)) { formError(api, 'Use a demo version label such as DEMO-2026.12 (letters, digits, dots, underscores or hyphens).'); return true; }
+      if (coordinator && (coordinator.length < 2 || coordinator.length > 80)) { formError(api, 'Enter a coordinator name between 2 and 80 characters, or leave it blank to use the hospital default.'); return true; }
+      if (!note || note.length > 1500) { formError(api, 'Enter checklist guidance of up to 1,500 characters.'); return true; }
+      Object.assign(profile, { version, coordinator, requirementsNote: note });
+      api.log(profile.label + ' · demo rule profile updated · ' + version, 'payer-rules');
+      api.persist(); api.closeModal(); api.render(); api.toast('Demo profile saved for new cases. Existing cases are unchanged.');
+      return true;
+    }
     if (form.id === 'admin-team-form') {
       const name = clean(data['member-name']), role = clean(data.role), providerId = role === 'Provider' ? clean(data.providerId) : null;
       const id = form.dataset.member || '', member = id ? staffList(api).find((item) => item.id === id) : null;

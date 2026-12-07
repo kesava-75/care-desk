@@ -1,0 +1,152 @@
+/* Token desk, bilingual slips and the patient display. */
+.token-label [lang="te"], .token-slip [lang="te"] { font-family: "Noto Sans Telugu", "Nirmala UI", Gautami, sans-serif; }
+.token-label { display: inline-flex; flex-direction: column; align-items: inherit; gap: 1px; line-height: 1.4; }
+.token-label > small { display: block; font-size: 10px; line-height: 1.45; font-weight: 500; opacity: .83; letter-spacing: 0; text-transform: none; }
+.token-button { text-align: center; white-space: normal; }
+.token-button .token-label { align-items: center; }
+.token-intro { display: flex; align-items: center; gap: 14px; padding: 17px 20px; border: 1px solid #d5e8e2; border-radius: 11px; background: #edf7f3; margin-bottom: 22px; }
+.token-intro > div { min-width: 0; }
+.token-intro strong { font-size: 14px; color: #285f52; }
+.token-intro p { margin-top: 4px; font-size: 12px; color: #608478; line-height: 1.6; }
+.token-intro .token-label > small { font-size: 11px; }
+.token-stats .stat-top { align-items: flex-start; }
+.token-stats .stat-label .token-label > small { font-size: 11px; }
+.token-stats .stat-foot .token-label > small { font-size: 10px; }
+.token-toolbar { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin: 0 0 18px; }
+.token-select-group { display: flex; align-items: center; gap: 10px; }
+.token-select-group > label { font-size: 12px; color: #728894; font-weight: 550; }
+.token-select-group .select { min-height: 40px; max-width: 270px; }
+.token-doctor-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 17px; margin-bottom: 28px; }
+.token-doctor-card { padding: 18px; }
+.token-doctor-card.paused { border-color: #e6ce9c; background: #fffefa; }
+.token-doctor-top { display: flex; gap: 11px; align-items: center; }
+.token-doctor-top > div { min-width: 0; flex: 1; }
+.token-doctor-top h2 { font-size: 14px; line-height: 1.5; font-weight: 650; }
+.token-doctor-top p { font-size: 11px; color: #7f929b; margin-top: 2px; }
+.token-running { color: #448271; background: #eaf6f1; padding: 5px 7px; border-radius: 5px; font-size: 10px; text-align: center; white-space: nowrap; }
+.token-running .token-label > small { font-size: 9px; }
+.token-running.paused { color: #947029; background: #fff2d6; }
+.token-doctor-current { display: grid; grid-template-columns: 1.2fr 1.2fr .7fr; gap: 12px; margin: 18px 0 15px; padding: 14px 0; border-top: 1px solid #edf1f3; border-bottom: 1px solid #edf1f3; }
+.token-doctor-current > div { min-width: 0; }
+.token-doctor-current > div > span { display: block; font-size: 11px; color: #8b9da5; }
+.token-doctor-current strong { display: block; margin-top: 5px; color: #385d66; font-size: 21px; font-weight: 650; letter-spacing: -.3px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.token-doctor-current > div:first-child strong { color: #128577; }
+.token-doctor-footer { display: flex; align-items: center; gap: 8px; }
+.token-doctor-footer > button { flex: 1; }
+.token-doctor-hint { margin-top: 13px; color: #93a2aa; font-size: 10px; line-height: 1.5; min-height: 28px; }
+.token-doctor-hint .token-label > small { font-size: 9px; }
+.token-pause-reason { display: flex; align-items: center; gap: 7px; color: #a07a30; background: #fff7e6; padding: 9px; border-radius: 7px; font-size: 12px; margin-bottom: 12px; overflow-wrap: anywhere; }
+.token-pause-reason .icon { width: 15px; height: 15px; }
+.token-board-heading { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-bottom: 18px; }
+.token-board-heading h2 { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
+.token-board-heading .filter-chips { justify-content: flex-end; }
+.token-board-heading .chip { min-height: 38px; }
+.token-board-heading .chip .token-label > small { font-size: 9px; }
+.token-patient-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 17px; align-items: start; }
+.token-patient-card { border: 1px solid #e0e8ed; border-top: 3px solid #dbc492; background: #fff; border-radius: 11px; padding: 17px; min-width: 0; box-shadow: 0 3px 12px #15364604; }
+.token-patient-card.called { border-top-color: #9e85ca; }
+.token-patient-card.in-consultation { border-top-color: #7d9fc7; }
+.token-patient-card.absent { border-top-color: #cb9d9d; }
+.token-patient-card.completed { border-top-color: #84b7a6; }
+.token-patient-top { display: flex; justify-content: space-between; align-items: center; gap: 9px; margin-bottom: 18px; }
+.token-large { display: inline-flex; color: #2b6770; background: #edf5f6; padding: 7px 10px; border-radius: 7px; font-size: 19px; font-weight: 700; line-height: 1.2; letter-spacing: .4px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.token-status { text-align: right; white-space: normal; padding: 5px 7px; }
+.status.absent { background: #f7e9e8; color: #a46663; }
+.token-status .token-label > small { font-size: 9px; }
+.token-patient-card .patient-cell { width: 100%; min-width: 0; text-align: left; }
+.token-patient-card .patient-meta { min-width: 0; }
+.token-patient-card .patient-meta > strong { overflow-wrap: anywhere; font-size: 14px; }
+.token-visit-meta { display: grid; gap: 7px; margin: 17px 0; color: #81929e; font-size: 11px; }
+.token-visit-meta > span { display: flex; align-items: flex-start; gap: 7px; }
+.token-visit-meta .icon { width: 14px; height: 14px; margin-top: 1px; }
+.token-visit-meta > span:nth-child(2) { padding-left: 21px; }
+.token-insurance-line { display: flex; justify-content: space-between; align-items: center; gap: 9px; border-top: 1px solid #edf1f3; padding-top: 13px; margin-bottom: 14px; }
+.token-insurance-line > span:first-child { color: #8b9da6; font-size: 11px; }
+.token-insurance-none { font-size: 10px; color: #a1adb4; text-align: right; }
+.token-insurance-none .token-label > small { font-size: 9px; }
+.token-insurance { color: #627a89; background: #eef3f6; border: 1px solid #e2e9ee; padding: 5px 8px; border-radius: 6px; text-align: right; font-size: 10px; max-width: 70%; }
+.token-insurance > span { display: block; font-weight: 600; }
+.token-insurance > small { display: block; margin-top: 2px; font-size: 9px; opacity: .85; }
+.token-insurance.amber,.token-insurance.warning { background: #fff6e5; border-color: #eee0bf; color: #9a7b3f; }
+.token-insurance.teal,.token-insurance.green,.token-insurance.success { background: #eaf7f0; border-color: #d7e9df; color: #44866d; }
+.token-insurance.red,.token-insurance.danger,.token-insurance.rose { background: #fff0ec; border-color: #edd6d0; color: #a76b5d; }
+.token-insurance.blue { background: #edf3fb; border-color: #dae5f3; color: #5e80a9; }
+.token-insurance:hover { filter: brightness(.97); }
+.token-patient-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.token-patient-actions .button { flex: 1 1 auto; font-size: 11px; padding: 7px 9px; min-height: 35px; }
+.token-patient-actions .token-label > small { font-size: 9px; }
+.token-card-bottom { display: flex; justify-content: space-between; gap: 9px; margin-top: 12px; padding-top: 8px; border-top: 1px dashed #e9eef0; }
+.token-card-bottom .button { font-size: 10px; padding: 4px 0; min-height: 30px; color: #8a9fa8; }
+.token-card-bottom .token-label > small { font-size: 8px; }
+.token-absence-note { display: grid; gap: 5px; font-size: 11px; background: #fcf4f2; padding: 10px; margin-bottom: 12px; border-radius: 7px; color: #967770; overflow-wrap: anywhere; }
+.token-absence-note > strong { font-weight: 600; }
+.token-footnote { display: flex; align-items: flex-start; gap: 8px; margin-top: 22px; color: #91a1aa; font-size: 11px; line-height: 1.6; }
+.token-footnote > .icon { width: 15px; height: 15px; margin-top: 2px; }
+.token-slip { max-width: 330px; margin: 0 auto; border: 1px dashed #b6c9d0; border-radius: 8px; padding: 25px 23px; color: #253e4b; background: #fff; text-align: center; }
+.token-slip-brand { font-size: 24px; color: #168374; margin-bottom: 5px; }
+.token-slip h3 { font-size: 20px; line-height: 1.4; font-weight: 650; }
+.token-slip-caption { display: grid; gap: 3px; font-size: 12px; color: #80939c; margin-top: 12px; }
+.token-slip-number { display: block; font-size: 46px; line-height: 1.2; margin: 15px 0 22px; letter-spacing: 2px; font-weight: 750; overflow-wrap: anywhere; }
+.token-slip-row { padding: 11px 0; border-top: 1px dashed #d7e1e6; display: grid; gap: 4px; font-size: 12px; }
+.token-slip-row > span { color: #8b9ba5; font-size: 10px; }
+.token-slip-row > strong { font-size: 14px; font-weight: 600; }
+.token-slip-instruction { display: grid; gap: 6px; border-top: 1px dashed #d7e1e6; padding-top: 16px; margin-top: 5px; font-size: 12px; line-height: 1.7; color: #688390; }
+.token-slip-footer { margin-top: 17px; font-size: 9px; color: #9aaaae; }
+
+/* Public display: render only token numbers, room destinations and queue state. */
+.display-page { --ink: #dcebf0; --muted: #91adb9; background: #0f2530; color: #dcebf0; min-height: 100vh; }
+.display-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; border-bottom: 1px solid #29414d; padding: 24px 36px; }
+.display-brand { display: flex; gap: 13px; align-items: center; min-width: 0; }
+.display-brand .brand-mark { background: #158b7d; border-radius: 10px; }
+.display-hospital { display: block; font-weight: 650; font-size: 21px; line-height: 1.4; }
+.display-tagline { display: block; font-size: 12px; color: #8aabb7; margin-top: 3px; }
+.display-controls { display: flex; align-items: center; gap: 10px; }
+.display-controls .select { background: #1c3542; border-color: #37515d; color: #c6dbe3; padding: 9px 12px; }
+.display-controls .button { background: #1c3542; border-color: #37515d; color: #c6dbe3; font-size: 12px; }
+.display-main { max-width: 1800px; margin: auto; padding: 30px 36px; }
+.display-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 18px; margin-bottom: 25px; }
+.display-kicker { display: flex; align-items: center; gap: 7px; font-size: 11px; color: #75b6a7; letter-spacing: 1.6px; margin-bottom: 7px; text-transform: uppercase; }
+.display-kicker::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #64c9ae; }
+.display-heading h1 { font-size: 31px; font-weight: 650; letter-spacing: -.4px; line-height: 1.3; }
+.display-heading h1 .token-label > small { color: #8ab4ba; font-size: 18px; font-weight: 500; margin-top: 7px; }
+.display-clock { text-align: right; }
+.display-clock > strong { display: block; font-size: 25px; color: #bdd3dc; font-weight: 550; font-variant-numeric: tabular-nums; }
+.display-clock > span { display: block; margin-top: 5px; font-size: 11px; color: #7293a3; }
+.display-room-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 23px; }
+.display-room { border: 1px solid #36505d; border-radius: 16px; background: #183340; padding: 26px; box-shadow: 0 6px 30px #071b241c; }
+.display-room.paused { border-color: #6b5a3b; background: #303931; }
+.display-room-header { display: flex; justify-content: space-between; align-items: center; gap: 15px; border-bottom: 1px solid #304e5a; padding-bottom: 18px; }
+.display-room-header h2 { display: flex; align-items: center; gap: 14px; color: #bdd4dc; font-size: 22px; font-weight: 550; }
+.display-room-header h2 .token-label > small { font-size: 12px; color: #7296a5; }
+.display-room-header h2 > strong { font-size: 31px; font-weight: 700; color: #e0edf1; }
+.display-room-state { font-size: 11px; color: #6fcab0; background: #234a45; padding: 6px 9px; border-radius: 6px; text-align: center; }
+.display-room-state.paused { color: #e0c187; background: #584d34; }
+.display-now { text-align: center; padding: 23px 0 25px; min-height: 156px; }
+.display-now > span { display: block; font-size: 12px; color: #6ecbb0; text-transform: uppercase; letter-spacing: 1.7px; }
+.display-now > span .token-label > small { font-size: 12px; letter-spacing: 0; margin-top: 2px; }
+.display-now > strong { display: block; margin-top: 10px; font-size: clamp(36px,5.5vw,70px); line-height: 1.15; color: #aaf0d9; letter-spacing: 3px; font-weight: 700; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.display-now.empty > strong { color: #507280; letter-spacing: 0; }
+.display-room.paused .display-now > span { color: #d4b77b; }
+.display-room.paused .display-now > strong { color: #d6c59c; }
+.display-with-doctor { display: flex; align-items: center; justify-content: space-between; gap: 13px; border-top: 1px solid #304e5a; padding: 15px 0; color: #8badbc; font-size: 12px; }
+.display-with-doctor > strong { color: #d4e1e8; font-size: 23px; font-variant-numeric: tabular-nums; letter-spacing: 1px; }
+.display-next { border-top: 1px solid #304e5a; padding-top: 15px; }
+.display-next > span { display: block; color: #7c9eac; font-size: 11px; }
+.display-next-list { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 12px; }
+.display-next-list > strong { display: inline-flex; font-size: 19px; font-weight: 600; color: #9fbdcb; background: #234451; border: 1px solid #355766; padding: 7px 11px; border-radius: 7px; font-variant-numeric: tabular-nums; }
+.display-next-list > em { font-size: 13px; color: #587d8c; font-style: normal; }
+.display-footer { display: flex; justify-content: space-between; gap: 18px; margin-top: 25px; border: 1px solid #2d4b57; border-radius: 10px; padding: 16px 18px; color: #86a6b4; background: #142e3b; font-size: 12px; }
+.display-footer .token-label > small { font-size: 11px; }
+.display-demo-line { display: flex; justify-content: space-between; gap: 20px; margin-top: 18px; padding: 0 3px; color: #5d8192; font-size: 10px; }
+.display-demo-line a { color: #83afbc; }
+.display-empty { padding: 65px 20px; border: 1px dashed #355461; border-radius: 15px; text-align: center; color: #8eacb9; }
+.display-empty h2 { font-size: 22px; margin-bottom: 10px; }.display-empty p { font-size: 14px; }
+.display-live-announcement { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); padding: 12px 18px; background: #e5f4f0; color: #245f56; border-radius: 8px; max-width: 80vw; font-size: 13px; }
+@media (max-width:1200px) { .token-patient-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }.token-board-heading { flex-wrap: wrap; }.token-board-heading .filter-chips { justify-content: flex-start; } }
+@media (max-width:768px) {
+  .token-toolbar { flex-wrap: wrap; align-items: flex-start; }.token-select-group { flex: 1; min-width: 150px; flex-direction: column; align-items: stretch; gap: 7px; }.token-select-group .select { width: 100%; max-width: none; }
+  .token-doctor-grid { grid-template-columns: 1fr; }.token-patient-grid { grid-template-columns: 1fr; }.token-doctor-top h2 { font-size: 15px; }.token-doctor-card { padding: 17px; }.token-doctor-hint { min-height: 0; }.token-doctor-current strong { font-size: 24px; }.token-intro { align-items: flex-start; padding: 15px; }.token-intro > .stat-icon { flex: 0 0 34px; }
+  .token-board-heading .filter-chips { gap: 6px; }.token-board-heading .chip { font-size: 11px; padding: 6px 9px; }.token-patient-card { padding: 18px; }.token-large { font-size: 24px; }.token-patient-actions .button { font-size: 12px; }.token-card-bottom .button { font-size: 11px; }.token-insurance { font-size: 11px; }.token-visit-meta { font-size: 12px; }
+  .display-header { padding: 18px 20px; flex-wrap: wrap; gap: 16px; }.display-brand { width: 100%; }.display-hospital { font-size: 20px; }.display-controls { width: 100%; justify-content: space-between; }.display-controls .select { flex: 1; }.display-main { padding: 22px 20px; }.display-heading { align-items: flex-start; }.display-heading h1 { font-size: 24px; }.display-heading h1 .token-label > small { font-size: 14px; }.display-clock > strong { font-size: 18px; }.display-clock > span { font-size: 10px; }.display-kicker { font-size: 9px; letter-spacing: .6px; }.display-room-grid { grid-template-columns: 1fr; gap: 18px; }.display-room { padding: 20px; }.display-now > strong { font-size: 62px; }.display-footer { flex-direction: column; gap: 10px; }.display-demo-line { flex-wrap: wrap; gap: 10px; }.display-now { min-height: 155px; }
+}
+@media print { .token-slip { border: 0; border-radius: 0; max-width: 80mm; padding: 5mm; margin: 0 auto; }.token-slip * { color: #000 !important; }.token-slip-number { font-size: 38pt; }.token-slip-brand { font-size: 18pt; } }

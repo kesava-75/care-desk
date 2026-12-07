@@ -2,7 +2,8 @@
 (() => {
   'use strict';
 
-  const routes = ['my-day', 'my-patients', 'consultations'];
+  const routes = ['my-day', 'my-patients', 'consultations', 'documentation'];
+  const operations = a => a.ops || window.CareDeskOps;
   const clinicalFields = ['reason', 'assessment', 'plan', 'orders', 'followUpDate'];
   const visitOrder = (a, b) => (a.date + a.time).localeCompare(b.date + b.time);
   const recentFirst = (a, b) => visitOrder(b, a);
@@ -20,6 +21,8 @@
       a.ui.clinician = (a.db.doctors.find(d => d.active !== false) || a.db.doctors[0])?.id || '';
     }
     if (!['all', 'drafts', 'completed'].includes(a.ui.clinicalTab)) a.ui.clinicalTab = 'all';
+    if (!['open', 'completed', 'all'].includes(a.ui.documentationTab)) a.ui.documentationTab = 'open';
+    if (a.ui.documentationCase === undefined) a.ui.documentationCase = new URLSearchParams(window.location?.search || '').get('case') || 'all';
     a.db.visits.forEach(v => {
       if (v.clinical && (typeof v.clinical !== 'object' || Array.isArray(v.clinical))) v.clinical = {};
     });
@@ -36,6 +39,30 @@
 
   function assignedVisits(a, date) {
     return a.db.visits.filter(v => v.doctorId === a.ui.clinician && (!date || v.date === date));
+  }
+
+  function doctorTasks(a) {
+    return (a.db.insuranceCases || []).filter(c => c.doctorId === a.ui.clinician).flatMap(c =>
+      (c.tasks || []).filter(task => task.owner === 'doctor' && (!task.doctorId || task.doctorId === a.ui.clinician)).map(task => ({
+        case: c, task, document: (c.documents || []).find(doc => doc.id === task.documentId)
+      }))).filter(item => item.document);
+  }
+
+  function documentationBanner(a, visitId = '') {
+    const tasks = doctorTasks(a).filter(item => item.task.status === 'open' && (!visitId || item.case.visitId === visitId));
+    if (!tasks.length) return '';
+    const caseId = visitId ? tasks[0].case.id : '';
+    return '<div class="clinical-documentation-banner">' + a.icon('receipt') + '<div><strong>' + tasks.length + ' insurance documentation ' + (tasks.length === 1 ? 'task' : 'tasks') + '</strong><p>Provide a separate response for the coordinator. Completed clinical notes stay unchanged.</p></div>' +
+      a.btn('Review tasks', 'clinical-documentation', caseId, 'secondary small') + '</div>';
+  }
+
+  function queueControls(a) {
+    const ops = operations(a), d = selectedDoctor(a);
+    if (!ops?.queueState || !d || selectedDate(a) !== a.today()) return '';
+    const queue = ops.queueState(a, d.id);
+    return '<div class="clinical-queue-controls ' + (queue.paused ? 'paused' : '') + '"><div><strong>' + (queue.paused ? 'Queue paused' : 'Queue running') + '</strong><span>' +
+      a.esc(queue.paused ? queue.reason || 'New callouts are paused.' : 'Tokens retain their arrival order. Callouts are simulated.') + '</span></div>' +
+      a.btn(queue.paused ? 'Resume queue' : 'Pause queue', queue.paused ? 'clinical-queue-resume' : 'clinical-queue-pause', d.id, 'secondary small') + '</div>';
   }
 
   function noteTag(v, a) {
@@ -63,7 +90,8 @@
 
   function nextAction(v, a) {
     if (v.date === a.today() && v.status === 'waiting') return a.btn('Call patient', 'clinical-call', v.id, 'secondary small');
-    if (v.date === a.today() && v.status === 'called') return a.btn('Start consultation', 'clinical-start', v.id, 'primary small');
+    if (v.date === a.today() && v.status === 'called') return a.btn('Start consultation', 'clinical-start', v.id, 'primary small') + '<span class="clinical-token-actions">' + a.btn('Recall', 'clinical-queue-recall', v.id, 'ghost small') + a.btn('Absent', 'clinical-queue-absent', v.id, 'ghost small') + '</span>';
+    if (v.date === a.today() && v.status === 'absent') return a.btn('Rejoin queue', 'clinical-queue-rejoin', v.id, 'secondary small');
     if (v.date === a.today() && v.status === 'in-consultation') return a.btn('Open consultation', 'clinical-open', v.id, 'primary small', 'edit');
     return a.btn(v.status === 'completed' ? 'View note' : 'View visit', 'clinical-open', v.id, 'ghost small');
   }
@@ -87,8 +115,9 @@
     const d = selectedDoctor(a), date = selectedDate(a), all = assignedVisits(a, date), filtered = all.filter(v => matchesPatient(a.patient(v.patientId), a));
     const queued = filtered.filter(v => ['waiting', 'called'].includes(v.status)).sort((x, y) => new Date(x.checkInAt) - new Date(y.checkInAt));
     const scheduled = filtered.filter(v => v.status === 'scheduled').sort(visitOrder);
+    const absent = filtered.filter(v => v.status === 'absent').sort((x, y) => new Date(x.checkInAt) - new Date(y.checkInAt));
     const finished = filtered.filter(v => v.status === 'completed').sort((x, y) => new Date(y.completedAt || 0) - new Date(x.completedAt || 0));
-    return heading('Your day, with a little more focus.', d.name + ' · ' + a.dateLabel(date, { weekday: 'long', day: 'numeric', month: 'long' }), a) + dateToolbar(a) +
+    return heading('Your day, with a little more focus.', d.name + ' · ' + a.dateLabel(date, { weekday: 'long', day: 'numeric', month: 'long' }), a) + dateToolbar(a) + queueControls(a) + documentationBanner(a) +
       '<div class="stats-grid clinical-stats">' +
       a.statCard('Assigned visits', all.filter(a.active).length, 'On the selected schedule date', 'calendar', 'blue') +
       a.statCard('Waiting for you', all.filter(v => ['waiting', 'called'].includes(v.status)).length, 'Checked in by reception', 'clock', 'amber') +
@@ -97,6 +126,7 @@
       '<div class="clinical-layout"><div class="clinical-main">' + focusPanel(filtered.filter(a.active), a) +
       '<section class="panel"><div class="panel-header"><div><h2 class="panel-title">Your waiting list <span class="badge">' + queued.length + '</span></h2><p class="panel-subtitle">Ordered by check-in time</p></div></div><div class="clinical-visit-list">' + (queued.length ? queued.map(v => visitRow(v, a)).join('') : a.empty(a.ui.search ? 'No matching patients' : 'The waiting list is clear', a.ui.search ? 'Try a different patient name, ID or phone.' : 'Patients appear after reception checks them in.')) + '</div></section></div><aside class="clinical-side">' +
       '<section class="panel"><div class="panel-header"><div><h2 class="panel-title">Still to arrive <span class="badge">' + scheduled.length + '</span></h2><p class="panel-subtitle">Scheduled appointments</p></div></div><div class="clinical-visit-list">' + (scheduled.length ? scheduled.map(v => visitRow(v, a, true)).join('') : a.empty('No upcoming arrivals', 'No scheduled visits match this view.')) + '</div></section>' +
+      (absent.length ? '<section class="panel"><div class="panel-header"><div><h2 class="panel-title">Temporarily absent <span class="badge">' + absent.length + '</span></h2><p class="panel-subtitle">Rejoin retains the original arrival order.</p></div></div><div class="clinical-visit-list">' + absent.map(v => visitRow(v, a, true)).join('') + '</div></section>' : '') +
       '<section class="panel"><div class="panel-header"><div><h2 class="panel-title">Recently completed</h2><p class="panel-subtitle">Notes and reception handoff</p></div></div><div class="clinical-visit-list">' + (finished.length ? finished.slice(0, 3).map(v => visitRow(v, a, true)).join('') : a.empty('No completed visits yet', 'Completed consultations appear here.')) + '</div></section></aside></div>';
   }
 
@@ -123,8 +153,8 @@
   function render(route, a) {
     if (!routes.includes(route)) return '';
     normalize(a);
-    if (!selectedDoctor(a)) return '<div class="clinical-workspace">' + a.empty('No physicians available', 'Add a provider in the front office to begin this preview.') + '</div>';
-    const content = route === 'my-day' ? myDay(a) : route === 'my-patients' ? myPatients(a) : consultations(a);
+    if (!selectedDoctor(a)) return '<div class="clinical-workspace">' + a.empty('No physicians available', 'Add a provider in Administration to begin this preview.') + '</div>';
+    const content = route === 'my-day' ? myDay(a) : route === 'my-patients' ? myPatients(a) : route === 'documentation' ? documentation(a) : consultations(a);
     return '<div class="clinical-workspace">' + content + '</div>';
   }
 
@@ -141,7 +171,7 @@
     const c = v.clinical || {};
     if (!enteredNote(v)) return '<div class="form-message"><strong>No consultation note recorded</strong><p>This sample visit has no clinical documentation.</p></div>';
     return '<div class="clinical-note-read">' + [['Reason for visit', 'reason'], ['Findings & assessment', 'assessment'], ['Plan', 'plan'], ['Orders / requests', 'orders']].map(([label, key]) => c[key] ? '<section><h3>' + label + '</h3><p>' + a.esc(c[key]) + '</p></section>' : '').join('') + (c.followUpDate ? '<section><h3>Follow-up date</h3><p>' + a.dateLabel(c.followUpDate, { day: 'numeric', month: 'long', year: 'numeric' }) + '</p></section>' : '') + '</div>' +
-      (c.savedAt ? '<p class="clinical-privacy">Saved ' + a.esc(new Date(c.savedAt).toLocaleString('en-IN')) + ' · ' + a.esc(a.doctor(c.authorId)?.name || a.doctor(v.doctorId).name) + '</p>' : '');
+      (c.savedAt ? '<p class="clinical-privacy">Saved ' + a.esc(new Date(c.savedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })) + ' IST · ' + a.esc(a.doctor(c.authorId)?.name || a.doctor(v.doctorId).name) + '</p>' : '');
   }
 
   function billingHandoff(v, a) {
@@ -155,6 +185,7 @@
     const p = a.patient(v.patientId), c = v.clinical || {}, editable = v.status === 'in-consultation' && v.date === a.today();
     let body = context(v, a);
     if (v.notes) body += '<p class="clinical-note-snippet"><strong>Reception note:</strong> ' + a.esc(v.notes) + '</p>';
+    body += documentationBanner(a, v.id);
     if (editable) {
       body += '<form id="clinical-note-form" data-visit="' + a.esc(id) + '" data-intent="draft" data-revision="' + (Number(c.revision) || 0) + '">' + a.errorBox + '<div class="clinical-form-header"><h3 class="section-heading">Consultation note</h3><span id="clinical-save-state" class="clinical-save-state">' + (c.savedAt ? 'Draft saved ' + a.ago(c.savedAt) : 'Not yet saved') + '</span></div><div class="form-grid">' +
         textField('Reason for visit', 'reason', a.esc(c.reason || ''), 'Required to complete the visit.', 2, 1500) +
@@ -182,10 +213,81 @@
     a.openModal('Patient history', 'Visits assigned to the selected physician', body, a.btn('Close', 'close-modal'), true);
   }
 
+  function documentation(a) {
+    const tasks = doctorTasks(a), open = tasks.filter(item => item.task.status === 'open');
+    const q = String(a.ui.search || '').trim().toLowerCase();
+    const cases = [...new Map(tasks.map(item => [item.case.id, item.case])).values()];
+    const filtered = tasks.filter(item => (a.ui.documentationTab === 'all' || item.task.status === a.ui.documentationTab) &&
+      (a.ui.documentationCase === 'all' || item.case.id === a.ui.documentationCase) &&
+      (!q || [item.case.id, a.patient(item.case.patientId)?.name, item.case.programme, item.case.payerName, item.document.label, item.task.label, item.task.response].join(' ').toLowerCase().includes(q)));
+    const visibleCases = [...new Map(filtered.map(item => [item.case.id, item.case])).values()];
+    return heading('Insurance documentation', 'Respond to coordinator requests for your assigned cases. Each response is recorded separately from the consultation note.', a) +
+      '<div class="clinical-simulation-note">' + a.icon('info') + '<p><strong>Fictional documentation workflow.</strong> Responses mark demo tasks as reviewed. They do not authorize treatment, approve benefits or submit documents to a payer.</p></div>' +
+      '<div class="stats-grid clinical-stats">' +
+      a.statCard('Open tasks', open.length, 'Assigned to this provider', 'receipt', 'amber') +
+      a.statCard('Preauthorization', open.filter(item => item.document.phase === 'preauth').length, 'Open supporting-document tasks', 'calendar', 'blue') +
+      a.statCard('Discharge', open.filter(item => item.document.phase === 'discharge').length, 'Open discharge-document tasks', 'checkCircle', 'purple') +
+      a.statCard('Responded', tasks.filter(item => item.task.status === 'completed').length, 'Responses saved for the coordinator', 'stethoscope', 'teal') + '</div>' +
+      '<div class="clinical-documentation-toolbar"><div class="filter-chips">' + [['open', 'Open tasks'], ['completed', 'Responded'], ['all', 'All tasks']].map(([value, label]) => '<button class="chip ' + (a.ui.documentationTab === value ? 'active' : '') + '" data-action="clinical-doc-tab" data-id="' + value + '">' + label + '</button>').join('') +
+      '</div><label class="sr-only" for="clinical-doc-case-filter">Insurance case</label><select class="select" id="clinical-doc-case-filter"><option value="all">All assigned cases</option>' +
+      cases.map(c => '<option value="' + a.esc(c.id) + '"' + (a.ui.documentationCase === c.id ? ' selected' : '') + '>' + a.esc(c.id + ' · ' + (a.patient(c.patientId)?.name || 'Sample patient')) + '</option>').join('') + '</select></div>' +
+      (visibleCases.length ? '<div class="clinical-documentation-cases">' + visibleCases.map(c => {
+        const patient = a.patient(c.patientId), summary = operations(a)?.summary?.(c, a);
+        return '<section class="panel clinical-documentation-case"><div class="panel-header"><div><h2 class="panel-title">' + a.esc(patient?.name || 'Sample patient') + ' <span class="badge">' + a.esc(c.id) + '</span></h2><p class="panel-subtitle">' + a.esc(c.programme || c.payerName || 'Insurance simulation') + ' · ' + a.esc(c.packageLabel || 'Supporting documentation') + '</p></div>' + (summary ? '<span class="clinical-case-phase">' + a.esc(summary.label) + '</span>' : '') + '</div><div class="clinical-document-task-list">' +
+          filtered.filter(item => item.case.id === c.id).map(item => '<article class="clinical-document-task"><span class="clinical-document-icon">' + a.icon(item.document.phase === 'discharge' ? 'checkCircle' : 'receipt') + '</span><div><h3>' + a.esc(item.task.label || item.document.label) + '</h3><p>' + a.esc(item.document.request || item.document.note || 'Add a supporting response for the insurance coordinator.') + '</p><span class="secondary-text">' + (item.document.phase === 'discharge' ? 'Discharge' : 'Preauthorization') + ' · Rule ' + a.esc(c.ruleVersion || 'Demo') + '</span></div><div class="clinical-document-task-actions"><span class="status ' + (item.task.status === 'completed' ? 'completed' : 'waiting') + '">' + (item.task.status === 'completed' ? 'Responded' : 'Response needed') + '</span><button class="button ' + (item.task.status === 'completed' ? 'secondary' : 'primary') + ' small" data-action="clinical-doc-open" data-id="' + a.esc(item.document.id) + '" data-case="' + a.esc(c.id) + '">' + (item.task.status === 'completed' ? 'View response' : 'Respond') + '</button></div></article>').join('') + '</div></section>';
+      }).join('') + '</div>' : a.empty('No documentation tasks match', open.length ? 'Try another case, task status or search.' : 'New requests appear when the coordinator assigns a documentation task.', a.btn('Clear filters', 'clinical-doc-clear', '', 'secondary')));
+  }
+
+  function documentTaskModal(caseId, documentId, a) {
+    const ops = operations(a), c = ops?.getCase?.(a, caseId);
+    const item = doctorTasks(a).find(row => row.case.id === caseId && row.document.id === documentId && row.task.status === 'open') ||
+      doctorTasks(a).find(row => row.case.id === caseId && row.document.id === documentId);
+    if (!c || c.doctorId !== a.ui.clinician || !item) { a.toast('Choose a documentation task assigned to this provider.', true); return; }
+    const complete = item.task.status === 'completed';
+    const intro = '<div class="clinical-document-context"><strong>' + a.esc(a.patient(c.patientId)?.name || 'Sample patient') + '</strong><span>' + a.esc(c.id + ' · ' + (c.programme || c.payerName || 'Insurance simulation')) + '</span><span>' + a.esc(item.document.phase === 'discharge' ? 'Discharge supporting document' : 'Preauthorization supporting document') + '</span></div>';
+    const request = '<div class="clinical-document-request"><h3>Coordinator request</h3><p>' + a.esc(item.document.request || item.task.label || item.document.label) + '</p></div>';
+    const body = complete ? intro + request + '<div class="clinical-note-read"><section><h3>Recorded response</h3><p>' + a.esc(item.task.response || item.document.response || 'Documentation reviewed in the demo.') + '</p></section></div><p class="clinical-privacy">This response is a separate record. The final clinical note has not changed.</p>' :
+      intro + request + '<form id="clinical-document-response-form" data-case="' + a.esc(c.id) + '" data-document="' + a.esc(documentId) + '" data-revision="' + (Number(item.document.revision) || 0) + '">' + a.errorBox +
+      textField('Documentation response', 'response', a.esc(item.task.response || ''), 'Use 10–4,000 characters of fictional details. Saving marks this supporting document reviewed for the coordinator; no payer transmission occurs.', 6, 4000) + '</form>';
+    a.openModal(complete ? 'Documentation response' : 'Respond to documentation task', item.document.label, body,
+      a.btn('Close', 'close-modal') + (!complete ? '<button type="submit" class="button primary" form="clinical-document-response-form">Save response</button>' : ''));
+  }
+
+  function queueReasonModal(kind, id, a) {
+    const isPause = kind === 'pause', isPriorityCall = kind === 'call', v = isPause ? null : ownVisit(id, a);
+    if ((!isPause && !v) || (isPause && id !== a.ui.clinician)) { a.toast('Choose a queue action for the selected provider.', true); return; }
+    a.openModal(isPause ? 'Pause the queue' : isPriorityCall ? 'Call token out of arrival order' : 'Mark patient temporarily absent', isPause ? selectedDoctor(a).name : (a.patient(v.patientId)?.name || '') + ' · Token ' + (v.token || '—'),
+      '<form id="clinical-queue-reason-form" data-kind="' + kind + '" data-record="' + a.esc(id) + '">' + a.errorBox +
+      textField(isPriorityCall ? 'Staff override reason' : 'Reason', 'reason', '', isPause ? 'A reason is required. Pausing stops new callouts; it does not cancel visits.' : isPriorityCall ? 'Another token arrived first. Record why staff are calling this token ahead of the waiting order. This is a staff decision; no automated triage is performed.' : 'A reason is required. The patient can rejoin at the original arrival order.', 3, 300) + '</form>',
+      a.btn('Cancel', 'close-modal') + '<button type="submit" class="button primary" form="clinical-queue-reason-form">' + (isPause ? 'Pause queue' : isPriorityCall ? 'Record reason & call token' : 'Mark absent') + '</button>');
+  }
+
+  function performQueueAction(kind, id, payload, a, form = false) {
+    const ops = operations(a);
+    if (!ops?.queueAction) { a.toast('Queue controls are unavailable. Reload this demo.', true); return false; }
+    const isProviderAction = ['pause', 'resume'].includes(kind);
+    if (isProviderAction ? id !== a.ui.clinician : !ownVisit(id, a)) { a.toast('Choose a queue action for the selected provider.', true); return false; }
+    try {
+      ops.queueAction(a, kind, id, payload || {});
+      a.persist(); a.closeModal(); a.render();
+      a.toast(({ call: 'Patient called · simulated callout.', recall: 'Patient recalled · simulated callout.', absent: 'Patient marked temporarily absent.', rejoin: 'Patient rejoined the queue.', pause: 'Queue paused.', resume: 'Queue resumed.' }[kind] || 'Queue updated.'));
+      return true;
+    } catch (error) {
+      if (form) a.formError(error.message || 'This queue action is no longer available.');
+      else a.toast(error.message || 'This queue action is no longer available.', true);
+      return false;
+    }
+  }
+
   function handleQueueAction(id, next, a) {
     const v = ownVisit(id, a);
     if (!v) { a.toast('Choose a visit assigned to the selected physician.', true); return; }
     if (v.date !== a.today()) { a.toast('Queue actions are available for today’s visits.', true); return; }
+    if (next === 'called') {
+      if (operations(a)?.outOfOrder?.(a, v)) queueReasonModal('call', id, a);
+      else performQueueAction('call', id, {}, a);
+      return;
+    }
     a.transition(v.id, next);
     if (next === 'in-consultation' && v.status === 'in-consultation') openEncounter(v.id, a);
   }
@@ -196,12 +298,18 @@
     if (name === 'clinical-patient') { patientHistory(id, a); return true; }
     if (name === 'clinical-call') { handleQueueAction(id, 'called', a); return true; }
     if (name === 'clinical-start') { handleQueueAction(id, 'in-consultation', a); return true; }
+    if (name === 'clinical-queue-pause') { queueReasonModal('pause', id, a); return true; }
+    if (name === 'clinical-queue-absent') { queueReasonModal('absent', id, a); return true; }
+    if (['clinical-queue-resume', 'clinical-queue-recall', 'clinical-queue-rejoin'].includes(name)) { performQueueAction(name.replace('clinical-queue-', ''), id, {}, a); return true; }
+    if (name === 'clinical-documentation') { a.ui.documentationCase = id || 'all'; a.ui.documentationTab = 'open'; a.closeModal(); a.navigate('documentation'); return true; }
+    if (name === 'clinical-doc-open') { documentTaskModal(element.dataset.case, id, a); return true; }
+    if (name === 'clinical-doc-tab') { if (['open', 'completed', 'all'].includes(id)) a.ui.documentationTab = id; a.render(); return true; }
+    if (name === 'clinical-doc-clear') { a.ui.documentationCase = 'all'; a.ui.documentationTab = 'open'; a.ui.search = ''; const search = a.$('#global-search'); if (search) search.value = ''; a.render(); return true; }
     if (name === 'clinical-tab') { if (['all', 'drafts', 'completed'].includes(id)) a.ui.clinicalTab = id; a.render(); return true; }
     if (name === 'clinical-today') { a.ui.date = a.today(); a.render(); return true; }
     if (name === 'clinical-prev-date' || name === 'clinical-next-date') {
-      const d = new Date(selectedDate(a) + 'T12:00:00');
-      d.setDate(d.getDate() + (name === 'clinical-next-date' ? 1 : -1));
-      a.ui.date = a.localDate(d); a.render(); return true;
+      const delta = name === 'clinical-next-date' ? 1 : -1;
+      a.ui.date = operations(a).shiftDate(selectedDate(a), delta); a.render(); return true;
     }
     if (name === 'clinical-save-draft' || name === 'clinical-finish') {
       const form = a.$('#clinical-note-form');
@@ -215,7 +323,7 @@
   function change(event, a) {
     if (event.target.id === 'clinical-clinician') {
       if (!a.doctor(event.target.value)) return true;
-      a.ui.clinician = event.target.value; a.ui.clinicalTab = 'all'; a.ui.search = '';
+      a.ui.clinician = event.target.value; a.ui.clinicalTab = 'all'; a.ui.documentationCase = 'all'; a.ui.search = '';
       const search = a.$('#global-search'); if (search) search.value = '';
       const url = new URL(window.location.href); url.searchParams.set('doctor', a.ui.clinician); window.history.replaceState(null, '', url);
       a.render(); return true;
@@ -223,10 +331,14 @@
     if (event.target.id === 'clinical-date') {
       a.ui.date = event.target.value || a.today(); a.render(); return true;
     }
+    if (event.target.id === 'clinical-doc-case-filter') { a.ui.documentationCase = event.target.value; a.render(); return true; }
     return false;
   }
 
   function input(event, a) {
+    if (event.target.closest('#clinical-document-response-form, #clinical-queue-reason-form')) {
+      const error = a.$('#form-message'); if (error) error.hidden = true; return true;
+    }
     if (!event.target.closest('#clinical-note-form')) return false;
     const label = a.$('#clinical-save-state');
     if (label) { label.textContent = 'Unsaved changes'; label.classList.add('unsaved'); }
@@ -234,6 +346,24 @@
   }
 
   function submit(form, data, a) {
+    if (form.id === 'clinical-queue-reason-form') {
+      const reason = String(data.reason || '').trim();
+      if (reason.length < 3 || reason.length > 300) { a.formError('Enter a reason between 3 and 300 characters.'); return true; }
+      performQueueAction(form.dataset.kind, form.dataset.record, { reason }, a, true);
+      return true;
+    }
+    if (form.id === 'clinical-document-response-form') {
+      const ops = operations(a), c = ops?.getCase?.(a, form.dataset.case), response = String(data.response || '').trim();
+      if (!c || c.doctorId !== a.ui.clinician) { a.formError('This task is no longer assigned to the selected provider.'); return true; }
+      if (response.length < 10 || response.length > 4000) { a.formError('Enter a documentation response between 10 and 4,000 characters.'); return true; }
+      const doc = (c.documents || []).find(item => item.id === form.dataset.document);
+      if (!doc || Number(form.dataset.revision) !== Number(doc.revision || 0)) { a.formError('This document changed in another workspace. Close and reopen the task before saving.'); return true; }
+      try {
+        ops.act(a, c.id, 'doctor-response', { documentId: doc.id, doctorId: a.ui.clinician, response, revision: Number(form.dataset.revision) });
+        a.persist(); a.closeModal(); a.render(); a.toast('Response saved for the coordinator · simulation only.');
+      } catch (error) { a.formError(error.message || 'This documentation task could not be updated.'); }
+      return true;
+    }
     if (form.id !== 'clinical-note-form') return false;
     const v = ownVisit(form.dataset.visit, a);
     if (!v || v.status !== 'in-consultation' || v.date !== a.today()) { a.formError('This consultation is no longer open for editing. Reopen the visit to review its status.'); return true; }
@@ -243,8 +373,8 @@
     if (next.reason.length > 1500 || ['assessment', 'plan', 'orders'].some(k => next[k].length > 4000)) { a.formError('One of the note fields is longer than its permitted length.'); return true; }
     if (complete && (!next.reason || !next.assessment || !next.plan)) { a.formError('Add the reason for visit, findings and assessment, and plan before completing. You can save an unfinished note as a draft.'); return true; }
     if (next.followUpDate) {
-      const date = new Date(next.followUpDate + 'T12:00:00');
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(next.followUpDate) || Number.isNaN(date.getTime()) || a.localDate(date) !== next.followUpDate || next.followUpDate < a.today()) { a.formError('Choose today or a future date for follow-up, or leave it blank.'); return true; }
+      const date = new Date(next.followUpDate + 'T12:00:00Z');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(next.followUpDate) || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== next.followUpDate || next.followUpDate < a.today()) { a.formError('Choose today or a future date for follow-up, or leave it blank.'); return true; }
     }
     const now = new Date().toISOString();
     v.clinical = { ...(v.clinical || {}), ...next, authorId: a.ui.clinician, savedAt: now, revision: (Number(v.clinical?.revision) || 0) + 1, finalizedAt: complete ? now : null };

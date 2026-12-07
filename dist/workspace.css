@@ -129,3 +129,12 @@ body[data-workspace="provider"] .brand-mark { background: #4a85ba; }
 @media (max-width:380px) {
   .hub-intro h1 { font-size: 34px; }.hub-header .demo-pill { display: none; }.hub-meta { font-size: 10px; gap: 10px; }.hub-card { padding: 21px; }
 }
+
+/* Andhra Pradesh demonstration entry points. */
+.hub-ap-start {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:32px;align-items:center;padding:30px 32px;margin:28px 0;border:1px solid #c5dfd8;border-radius:16px;background:#eaf5f2;}
+.hub-ap-start h2 {font-size:1.5rem;line-height:1.3;margin:8px 0 10px;letter-spacing:-.4px;}
+.hub-ap-start p {font-size:1rem;line-height:1.65;max-width:660px;color:#47646a;}
+.hub-ap-actions {display:flex;flex-direction:column;align-items:stretch;gap:12px;min-width:230px;}
+.hub-ap-actions .text-button {text-align:center;font-size:.875rem;}
+.status.absent {background:#f7eafa;color:#775282;}
+@media(max-width:760px){.hub-ap-start{grid-template-columns:1fr;padding:24px;gap:20px}.hub-ap-actions{min-width:0}}
