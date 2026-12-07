@@ -6,6 +6,7 @@ Interactive reception prototype for a small hospital. The application uses ficti
 
 - Overview with derived visit, queue and collection metrics.
 - Patient search, registration, duplicate suggestions, patient history.
+- Provider management: add/edit doctors, specialty, room, consultation fee, optional contacts, active status and date-specific availability.
 - Appointment scheduling, rescheduling, cancellation and no-show tracking.
 - Same-day walk-in registration and daily tokens.
 - Queue progression: waiting → called → in consultation → completed, with a short undo window.
@@ -20,6 +21,8 @@ Serve the dist directory using a static HTTP server. No build or dependencies ar
 ## Prototype boundaries
 
 Records persist in this browser's local storage. No server database, shared sessions, EHR, insurance verification, messaging, card processing or clinical decision support is connected. Payment actions record demo amounts only. Use fictional information. Source repository access and private hosting are managed by Sites.
+
+Providers are managed from the Providers navigation item or Overview → Provider availability → Manage. Inactive providers cannot receive new bookings. Away today blocks that day's new bookings/check-in while permitting future dates. Existing queued visits can be completed, and provider records remain linked to history. Fees are saved on booked visits so provider fee edits affect future bookings, not existing appointments or invoices. The provider update adds defaults to existing saved demo data without clearing it.
 
 ## Data
 

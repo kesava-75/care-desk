@@ -41,7 +41,8 @@
   let db, storageOkay = true, recovered = false;
   try {const raw = localStorage.getItem(storageKey); db = raw ? JSON.parse(raw) : window.CareDeskSeed(); if(db.version !== 1 || !['patients','doctors','visits','invoices','activity'].every(k => Array.isArray(db[k]))) throw Error('Invalid demo');}
   catch {db = window.CareDeskSeed(); recovered = true;}
-  let ui = {route:'overview',date:today(),search:'',tab:'all',doctor:'all',billing:'all'};
+  const routes = ['overview','patients','providers','appointments','queue','billing','reports'];
+  let ui = {route:'overview',date:today(),search:'',tab:'all',doctor:'all',billing:'all',providers:'all'};
   let previousFocus = null, pendingUndo = null;
   const patient = (id) => db.patients.find(p => p.id === id);
   const doctor = (id) => db.doctors.find(d => d.id === id);
@@ -51,7 +52,15 @@
   const invBalance = (i) => Math.max(0,invTotal(i) - i.paid);
   const invStatus = (i) => invBalance(i) === 0 ? 'paid' : i.paid > 0 ? 'partial' : 'unpaid';
   const active = (v) => !['cancelled','no-show'].includes(v.status);
-  const labels = {'scheduled':'Scheduled','waiting':'Waiting','called':'Called','in-consultation':'In consultation','completed':'Completed','cancelled':'Cancelled','no-show':'No-show','paid':'Paid','partial':'Part-paid','unpaid':'Unpaid'};
+  function normalizeProviderData() {
+    db.doctors.forEach(d => {if(d.active === undefined)d.active=true;if(d.status==='Away'&&!d.awayDate)d.awayDate=today();});
+    db.visits.forEach(v => {if(v.consultationFee === undefined){const d=doctor(v.doctorId);if(d)v.consultationFee=d.fee;}});
+  }
+  normalizeProviderData();
+  const providerAway = (d,date=today()) => d.status==='Away' && d.awayDate===date;
+  const canBook = (d,date=today()) => !!d && d.active!==false && !providerAway(d,date);
+  const providerState = (d) => d.active===false ? 'inactive' : providerAway(d) ? 'away' : db.visits.some(v=>v.doctorId===d.id&&v.date===today()&&v.status==='in-consultation') ? 'in-consultation' : 'available';
+  const labels = {'scheduled':'Scheduled','waiting':'Waiting','called':'Called','in-consultation':'In consultation','completed':'Completed','cancelled':'Cancelled','no-show':'No-show','paid':'Paid','partial':'Part-paid','unpaid':'Unpaid','available':'Available','away':'Away today','inactive':'Inactive'};
   const status = (s) => '<span class="status ' + s + '">' + esc(labels[s] || s) + '</span>';
   const btn = (text, action, id = '', style = 'secondary small', ico = '') => '<button class="button ' + style + '" data-action="' + action + '"' + (id ? ' data-id="' + esc(id) + '"' : '') + '>' + (ico ? icon(ico) : '') + esc(text) + '</button>';
   function matches(p) {const q = ui.search.trim().toLowerCase();return !q || [p.name,p.id,p.phone,p.city].join(' ').toLowerCase().includes(q) || (q.replace(/\D/g,'').length >= 3 && p.phone.replace(/\D/g,'').includes(q.replace(/\D/g,'')));}
@@ -70,7 +79,7 @@
   function doctorSelect(id='doctor-filter') {return '<select class="select" id="'+id+'" aria-label="Filter by doctor"><option value="all">All doctors</option>'+db.doctors.map(d=>'<option value="'+d.id+'"'+(ui.doctor===d.id?' selected':'')+'>'+esc(d.name)+'</option>').join('')+'</select>';}
   function visitsFor(date = ui.date) {return db.visits.filter(v=>v.date===date && matches(patient(v.patientId)) && (ui.doctor==='all' || v.doctorId===ui.doctor));}
   function visitAction(v) {
-    if(v.status==='scheduled')return (v.date===today()?btn('Check in','checkin',v.id,'primary small'):btn('Details','visit-detail',v.id));
+    if(v.status==='scheduled')return (v.date===today()?(canBook(doctor(v.doctorId),v.date)?btn('Check in','checkin',v.id,'primary small'):btn('Reschedule','edit-visit',v.id,'secondary small')):btn('Details','visit-detail',v.id));
     if(v.status==='waiting')return btn('Call patient','call',v.id,'secondary small');
     if(v.status==='called')return btn('Start visit','start',v.id,'primary small');
     if(v.status==='in-consultation')return btn('Complete','complete',v.id,'secondary small');
@@ -83,7 +92,7 @@
     return '<div class="table-wrap"><table class="data-table '+(compact?'compact-table':'')+'"><thead><tr><th>Patient</th>'+(compact?'<th>Visit</th>':'<th>Time / token</th><th>Doctor</th>')+'<th>Status</th><th class="text-right">Next action</th></tr></thead><tbody>'+rows.map(v=>{const d=doctor(v.doctorId);const when='<button class="text-button" data-action="visit-detail" data-id="'+v.id+'">'+timeLabel(v.time)+'</button>';return '<tr><td>'+patientCell(patient(v.patientId),compact?patient(v.patientId).id+' · '+patient(v.patientId).age+' yrs':'')+'</td>'+(compact?'<td><span class="primary-text">'+esc(d.name)+'</span><span class="secondary-text">'+when+(v.token?' · '+esc(v.token):'')+'</span></td>':'<td>'+when+'<span class="secondary-text">'+(v.token?esc(v.token):esc(v.type))+'</span></td><td><span class="primary-text">'+esc(d.name)+'</span><span class="secondary-text">'+esc(d.specialty)+'</span></td>')+'<td>'+status(v.status)+'</td><td class="text-right">'+visitAction(v)+'</td></tr>';}).join('')+'</tbody></table></div>';
   }
   function renderNav() {
-    const items=[['overview','grid','Overview'],['patients','users','Patients'],['appointments','calendar','Appointments'],['queue','queue','Live queue'],['billing','wallet','Billing'],['reports','chart','Daily summary']];
+    const items=[['overview','grid','Overview'],['patients','users','Patients'],['providers','stethoscope','Providers'],['appointments','calendar','Appointments'],['queue','queue','Live queue'],['billing','wallet','Billing'],['reports','chart','Daily summary']];
     const count=db.visits.filter(v=>v.date===today()&&['waiting','called'].includes(v.status)).length;
     $('#navigation').innerHTML=items.map(([key,ico,label])=>'<a href="#'+key+'" class="nav-item '+(ui.route===key?'active':'')+'"'+(ui.route===key?' aria-current="page"':'')+'>'+icon(ico)+'<span>'+label+'</span>'+(key==='queue'?'<span class="nav-count">'+count+'</span>':'')+'</a>').join('');
     $('#breadcrumb-current').textContent=items.find(x=>x[0]===ui.route)?.[2] || 'Overview';
@@ -98,7 +107,7 @@
       '<div class="stats-grid">'+statCard("Today's visits",all.filter(active).length,'<span class="positive">'+all.filter(v=>v.status==='scheduled').length+' upcoming</span> appointments','calendar','blue')+statCard('Waiting now',waiting.length,'<span class="positive">'+all.filter(v=>v.status==='in-consultation').length+' patients</span> in consultation','clock','amber')+statCard('Visits completed',completed.length,'Consultations finished today','checkCircle','teal')+statCard('Collected today',money(collected),money(unpaid)+' outstanding overall','wallet','purple')+'</div>'+
       '<div class="dashboard-grid"><div><section class="panel"><div class="panel-header"><div><h2 class="panel-title">Today’s visits <span class="badge">'+all.length+'</span></h2><p class="panel-subtitle">Every patient. A clear next step.</p></div><button class="text-button" data-action="nav-appointments">View all</button></div><div class="toolbar"><div class="tabs">'+[['all','All visits'],['scheduled','Upcoming'],['arrived','Checked in']].map(([k,n])=>'<button class="tab '+(ui.tab===k?'active':'')+'" data-action="overview-tab" data-id="'+k+'">'+n+'</button>').join('')+'</div>'+doctorSelect()+'</div>'+visitTable(list,6,true)+'<div class="panel-footer"><span class="secondary-text">Showing '+Math.min(list.length,6)+' of '+list.length+' matching visits</span>'+btn('See appointments','nav-appointments','','ghost small')+'</div></section>'+
       '<section class="panel queue-overview"><div class="panel-header"><div><h2 class="panel-title">Waiting room</h2><p class="panel-subtitle">Keep the next patient moving.</p></div>'+btn('Manage queue','nav-queue','','secondary small','queue')+'</div><div class="queue-banner">'+(waiting.length?waiting.slice(0,4).map(v=>{const p=patient(v.patientId);return '<button class="mini-patient" data-action="visit-detail" data-id="'+v.id+'"><span class="token">'+esc(v.token)+'</span><span><strong>'+esc(p.name)+'</strong><span class="secondary-text">'+esc(doctor(v.doctorId).specialty)+'</span></span></button>';}).join(''):empty('The waiting room is clear'))+'</div></section></div>'+
-      '<div class="dashboard-side"><section class="panel"><div class="panel-header"><div><h2 class="panel-title">Doctors on duty</h2><p class="panel-subtitle">Today’s consultation rooms</p></div><span class="badge">'+db.doctors.length+'</span></div><div class="doctor-list">'+db.doctors.map(d=>{const busy=all.some(v=>v.doctorId===d.id&&v.status==='in-consultation');return '<div class="doctor-row">'+avatar(d,d.color)+'<div class="doctor-meta"><strong>'+esc(d.name)+'</strong><span>'+esc(d.specialty)+'</span><span class="doctor-room">Room '+esc(d.room)+' <span class="availability-dot '+(busy?'busy':d.status==='Away'?'away':'')+'"></span> '+(busy?'In consultation':d.status==='Away'?'Away':'Available')+'</span></div></div>';}).join('')+'</div></section>'+
+      '<div class="dashboard-side"><section class="panel"><div class="panel-header"><div><h2 class="panel-title">Provider availability</h2><p class="panel-subtitle">Today’s consultation rooms</p></div><button class="text-button" data-action="nav-providers">Manage</button></div><div class="doctor-list">'+(db.doctors.filter(d=>d.active!==false).map(d=>{const s=providerState(d);return '<div class="doctor-row">'+avatar(d,d.color)+'<div class="doctor-meta"><strong>'+esc(d.name)+'</strong><span>'+esc(d.specialty)+'</span><span class="doctor-room">Room '+esc(d.room)+' <span class="availability-dot '+(s==='in-consultation'?'busy':s==='away'?'away':'')+'"></span> '+labels[s]+'</span></div></div>';}).join('')||'<p class="field-hint">No active providers. Add one in Providers.</p>')+'</div></section>'+
       '<section class="panel"><div class="panel-header"><h2 class="panel-title">Quick actions</h2></div><div class="quick-actions"><button class="quick-action" data-action="register">'+icon('users')+'<strong>New patient</strong><span>Create a record</span></button><button class="quick-action" data-action="book-walkin">'+icon('plus')+'<strong>Walk-in</strong><span>Join today’s queue</span></button><button class="quick-action" data-action="new-invoice">'+icon('receipt')+'<strong>New bill</strong><span>Add a charge</span></button><button class="quick-action" data-action="nav-reports">'+icon('chart')+'<strong>Day summary</strong><span>See collections</span></button></div></section>'+
       activityPanel()+'</div></div>';
   }
@@ -108,6 +117,15 @@
     return heading('Patients','Find a familiar face, or welcome someone new.',btn('Register patient','register','','primary','plus'))+
       '<section class="panel"><div class="panel-header"><div><h2 class="panel-title">Patient directory <span class="badge">'+list.length+'</span></h2><p class="panel-subtitle">Search by name, patient ID or phone in the top bar.</p></div><span class="secondary-text">'+db.patients.length+' registered patients</span></div>'+
       (list.length?'<div class="table-wrap"><table class="data-table"><thead><tr><th>Patient</th><th>Phone</th><th>Town / city</th><th>Visits</th><th>Balance</th><th></th></tr></thead><tbody>'+list.map(p=>{const balance=db.invoices.filter(i=>i.patientId===p.id).reduce((s,i)=>s+invBalance(i),0);return '<tr><td>'+patientCell(p)+'</td><td>'+esc(p.phone||'Not provided')+'</td><td>'+esc(p.city||'—')+'</td><td>'+db.visits.filter(v=>v.patientId===p.id&&active(v)).length+'</td><td><span class="'+(balance?'balance-text':'muted')+'">'+money(balance)+'</span></td><td class="text-right">'+btn('Book visit','book-patient',p.id,'secondary small')+'</td></tr>';}).join('')+'</tbody></table></div>':empty('No matching patients','Try another name, patient ID or phone number.',btn('Register patient','register')))+'</section>';
+  }
+  function providersView() {
+    const q=ui.search.trim().toLowerCase(),list=db.doctors.filter(d=>(!q||[d.name,d.id,d.specialty,d.room,d.phone||'',d.email||''].join(' ').toLowerCase().includes(q))&&(ui.providers==='all'||(ui.providers==='active'?d.active!==false:d.active===false)));
+    const current=db.doctors.filter(d=>d.active!==false);
+    return heading('Providers','Manage your doctors, consultation fees and availability.',btn('Add provider','add-provider','','primary','plus'))+
+      '<div class="stats-grid">'+statCard('Total providers',db.doctors.length,'All provider records','stethoscope','blue')+statCard('Active providers',current.length,'Included in the hospital roster','checkCircle','teal')+statCard('Away today',current.filter(d=>providerAway(d)).length,'Unavailable for today’s new visits','clock','amber')+statCard('Specialties',new Set(current.map(d=>d.specialty.toLowerCase())).size,'Across active providers','hospital','purple')+'</div>'+
+      '<div class="provider-toolbar"><div><h2 class="panel-title">Provider directory <span class="badge">'+list.length+'</span></h2><p class="panel-subtitle">Search by name, specialty, provider ID or room in the top bar.</p></div><div class="filter-chips">'+[['all','All providers'],['active','Active'],['inactive','Inactive']].map(([k,n])=>'<button class="chip '+(ui.providers===k?'active':'')+'" data-action="provider-filter" data-id="'+k+'">'+n+'</button>').join('')+'</div></div>'+
+      (list.length?'<div class="provider-grid">'+list.map(d=>{const visits=db.visits.filter(v=>v.doctorId===d.id&&v.date===today()&&active(v));return '<section class="panel provider-card"><div class="provider-card-header">'+avatar(d,d.color,'large')+'<div class="provider-identity"><h2>'+esc(d.name)+'</h2><p>'+esc(d.specialty)+'</p><span class="secondary-text">Provider '+esc(d.id)+'</span></div>'+status(providerState(d))+'</div><div class="provider-facts"><div><span>Consultation room</span><strong>'+esc(d.room)+'</strong></div><div><span>Consultation fee</span><strong>'+money(d.fee)+'</strong></div><div><span>Today’s visits</span><strong>'+visits.length+'</strong></div></div>'+((d.phone||d.email)?'<div class="provider-contact">'+(d.phone?'<span>'+esc(d.phone)+'</span>':'')+(d.email?'<span>'+esc(d.email)+'</span>':'')+'</div>':'')+'<div class="provider-card-footer">'+btn('View appointments','provider-appointments',d.id,'ghost small','calendar')+btn('Edit provider','edit-provider',d.id,'secondary small','edit')+'</div></section>';}).join('')+'</div>':empty('No matching providers','Try another search or filter.',btn('Add provider','add-provider')))+
+      '<p class="provider-footnote">'+icon('info')+'Mark a provider inactive to stop new bookings. Existing visits, invoices and patient history stay available.</p>';
   }
   function appointmentsView() {
     let list=visitsFor().filter(v=>ui.tab==='all'||v.status===ui.tab);
@@ -131,15 +149,16 @@
   }
   function reportsView() {
     const visits=db.visits.filter(v=>v.date===ui.date),invoices=db.invoices.filter(i=>i.date===ui.date),payments=db.invoices.flatMap(i=>i.payments).filter(p=>localDate(new Date(p.at))===ui.date),collected=payments.reduce((s,p)=>s+p.amount,0);
-    const max=Math.max(1,...db.doctors.map(d=>visits.filter(v=>v.doctorId===d.id&&active(v)).length));
+    const departments=[...new Set(db.doctors.map(d=>d.specialty))].map(name=>({name,count:visits.filter(v=>doctor(v.doctorId)?.specialty===name&&active(v)).length,color:db.doctors.find(d=>d.specialty===name).color}));
+    const max=Math.max(1,...departments.map(d=>d.count));
     return heading('A clear picture of the day.','Visits, collections and outstanding payments in one place.',btn('Export summary','export-summary','','secondary','download'))+
       '<div class="toolbar queue-toolbar"><div class="date-controls"><label for="view-date" class="secondary-text">Report date</label><input id="view-date" class="date-input" type="date" value="'+ui.date+'">'+btn('Today','today','','ghost small')+'</div><span class="demo-pill">Sample operational data</span></div>'+
       '<div class="stats-grid">'+statCard('Visits booked',visits.filter(active).length,'Excludes cancelled and no-show visits','calendar','blue')+statCard('Completed visits',visits.filter(v=>v.status==='completed').length,'Consultations finished on selected day','checkCircle','teal')+statCard('Collections',money(collected),'Payments recorded on selected day','wallet','purple')+statCard('Balance due',money(invoices.reduce((s,i)=>s+invBalance(i),0)),'On invoices issued on selected day','clock','amber')+'</div>'+
-      '<div class="dashboard-grid"><section class="panel"><div class="panel-header"><div><h2 class="panel-title">Visits by department</h2><p class="panel-subtitle">'+dateLabel(ui.date,{day:'numeric',month:'long',year:'numeric'})+'</p></div></div><div class="collection-bars">'+db.doctors.map(d=>{const n=visits.filter(v=>v.doctorId===d.id&&active(v)).length;return '<div class="bar-row"><div><strong>'+esc(d.specialty)+'</strong><span>'+n+' visits</span></div><div class="bar-track"><div class="bar-fill '+d.color+'" style="width:'+n/max*100+'%"></div></div></div>';}).join('')+'</div><div class="panel-body"><h3 class="section-heading">Visit outcomes</h3><div class="summary-grid">'+[['scheduled','Scheduled'],['waiting','Waiting'],['called','Called'],['in-consultation','In consultation'],['completed','Completed'],['cancelled','Cancelled'],['no-show','No-show']].map(([k,n])=>'<div class="summary-item"><span>'+n+'</span><strong>'+visits.filter(v=>v.status===k).length+'</strong></div>').join('')+'</div></div></section>'+
+      '<div class="dashboard-grid"><section class="panel"><div class="panel-header"><div><h2 class="panel-title">Visits by department</h2><p class="panel-subtitle">'+dateLabel(ui.date,{day:'numeric',month:'long',year:'numeric'})+'</p></div></div><div class="collection-bars">'+departments.map(d=>'<div class="bar-row"><div><strong>'+esc(d.name)+'</strong><span>'+d.count+' visits</span></div><div class="bar-track"><div class="bar-fill '+d.color+'" style="width:'+d.count/max*100+'%"></div></div></div>').join('')+'</div><div class="panel-body"><h3 class="section-heading">Visit outcomes</h3><div class="summary-grid">'+[['scheduled','Scheduled'],['waiting','Waiting'],['called','Called'],['in-consultation','In consultation'],['completed','Completed'],['cancelled','Cancelled'],['no-show','No-show']].map(([k,n])=>'<div class="summary-item"><span>'+n+'</span><strong>'+visits.filter(v=>v.status===k).length+'</strong></div>').join('')+'</div></div></section>'+
       '<section class="panel"><div class="panel-header"><h2 class="panel-title">Collection breakdown</h2></div><div class="panel-body">'+['UPI','Cash','Card'].map(method=>'<div class="totals-row"><span>'+method+'</span><strong>'+money(payments.filter(p=>p.method===method).reduce((s,p)=>s+p.amount,0))+'</strong></div>').join('')+'<div class="totals-row invoice-total"><span>Total collected</span><strong>'+money(collected)+'</strong></div><p class="field-hint">Collections are based on payment dates. Balances are based on invoice dates and may include part-paid invoices.</p></div></section></div>';
   }
-  function render() {renderNav();$('#main').innerHTML=({overview,patients:patientsView,appointments:appointmentsView,queue:queueView,billing:billingView,reports:reportsView}[ui.route]||overview)();$('#storage-label').textContent=storageOkay?'Changes saved in this browser':'Storage unavailable · changes last for this session';}
-  function navigate(route) {ui.route=route;ui.tab='all';ui.doctor='all';ui.date=today();location.hash=route;document.body.classList.remove('menu-open');$('#menu-button').setAttribute('aria-expanded','false');render();window.scrollTo({top:0,behavior:'instant'});}
+  function render() {renderNav();$('#main').innerHTML=({overview,patients:patientsView,providers:providersView,appointments:appointmentsView,queue:queueView,billing:billingView,reports:reportsView}[ui.route]||overview)();$('#global-search').placeholder=ui.route==='providers'?'Find a provider by name, specialty or ID…':'Find a patient by name, ID or phone…';$('#global-search').setAttribute('aria-label',ui.route==='providers'?'Search providers':'Search patients, appointments and invoices');$('#storage-label').textContent=storageOkay?'Changes saved in this browser':'Storage unavailable · changes last for this session';}
+  function navigate(route) {if((ui.route==='providers')!==(route==='providers')){ui.search='';$('#global-search').value='';}ui.route=route;ui.tab='all';ui.doctor='all';ui.date=today();location.hash=route;document.body.classList.remove('menu-open');$('#menu-button').setAttribute('aria-expanded','false');render();window.scrollTo({top:0,behavior:'instant'});}
   function openModal(title,description,content,footer = '',wide = false) {
     previousFocus=document.activeElement;
     $('#modal-root').innerHTML='<div class="modal-backdrop"><section class="modal '+(wide?'wide':'')+'" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-description"><div class="modal-header"><div><h2 id="modal-title">'+esc(title)+'</h2><p id="modal-description" class="modal-description">'+esc(description)+'</p></div><button class="icon-button" data-action="close-modal" aria-label="Close dialog">'+icon('close')+'</button></div><div class="modal-content">'+content+'</div>'+(footer?'<div class="modal-footer">'+footer+'</div>':'')+'</section></div>';
@@ -152,6 +171,23 @@
   function input(label,name,type='text',value='',attrs='') {return field('<label for="f-'+name+'">'+label+'</label>','<input id="f-'+name+'" name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+attrs+'>');}
   const errorBox = '<div id="form-message" class="form-message error" hidden role="alert"></div>';
   const formFooter = (label,form) => btn('Cancel','close-modal')+'<button type="submit" class="button primary" form="'+form+'">'+label+'</button>';
+  function providerModal(id='') {
+    const d=id?doctor(id):null,upcoming=d?db.visits.filter(v=>v.doctorId===d.id&&v.date>=today()&&v.status==='scheduled').length:0;
+    openModal(d?'Edit provider':'Add a provider',d?d.name+' · '+d.id:'Set up a doctor for appointments, check-in and billing.',
+      '<form id="provider-form" data-provider="'+(d?.id||'')+'">'+errorBox+'<div class="form-grid">'+
+      input('Provider name <span class="required">*</span>','providerName','text',d?.name||'','required maxlength="70" placeholder="e.g. Dr. Kavya Sen"')+
+      input('Specialty <span class="required">*</span>','specialty','text',d?.specialty||'','required maxlength="60" list="specialty-list" placeholder="e.g. General Medicine"')+
+      '<datalist id="specialty-list">'+[...new Set(db.doctors.map(d=>d.specialty))].map(s=>'<option value="'+esc(s)+'"></option>').join('')+'</datalist>'+
+      input('Consultation room <span class="required">*</span>','room','text',d?.room||'','required maxlength="30" placeholder="e.g. 105"')+
+      input('Consultation fee (₹) <span class="required">*</span>','fee','number',d?.fee??'','required min="0" max="100000" step="1"')+
+      input('Phone number','providerPhone','tel',d?.phone||'','maxlength="20" placeholder="Optional"')+
+      input('Email','providerEmail','email',d?.email||'','maxlength="100" placeholder="Optional"')+
+      field('<label for="f-availability">Today’s availability</label>','<select id="f-availability" name="availability"><option value="Available">Available</option><option value="Away"'+(d&&providerAway(d)?' selected':'')+'>Away today</option></select>','Away blocks new visits and check-in for today. Future appointments can still be booked.',true)+
+      '</div><label class="checkbox-row provider-active"><input type="checkbox" name="active"'+(!d||d.active!==false?' checked':'')+'> Active provider · allow appointment booking</label>'+
+      (upcoming?'<div class="form-message warning"><strong>'+upcoming+' scheduled '+(upcoming===1?'visit':'visits')+'</strong><p>If you mark this provider inactive, review and reschedule these appointments before check-in. Visits already in the queue can still be completed.</p></div>':'')+
+      '<p class="field-hint">Fee changes apply to newly booked visits. Existing appointment fees and invoices stay unchanged. “In consultation” is updated automatically by the queue.</p></form>',
+      formFooter(d?'Save provider':'Add provider','provider-form'));
+  }
   function registerModal() {
     openModal('Welcome a new patient','A few essentials are all you need to get started.',
       '<form id="register-form">'+errorBox+'<div class="form-grid">'+input('Full name <span class="required">*</span>','name','text','','required maxlength="70" autocomplete="off" placeholder="e.g. Ananya Rao"')+input('Age <span class="required">*</span>','age','number','','required min="0" max="120" step="1" placeholder="Years"')+
@@ -162,12 +198,13 @@
   }
   function duplicateMatches(name,phone) {const digits=phone.replace(/\D/g,'');return db.patients.filter(p=>(digits.length>=10&&digits===p.phone.replace(/\D/g,''))||(name.trim().length>=3&&p.name.toLowerCase()===name.trim().toLowerCase()));}
   function patientOptions(selected) {return '<option value="">Select a patient</option>'+db.patients.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(p=>'<option value="'+p.id+'"'+(p.id===selected?' selected':'')+'>'+esc(p.name)+' · '+p.id+'</option>').join('');}
+  function bookingDoctorOptions(date,selected) {return '<option value="">Select a doctor</option>'+db.doctors.filter(d=>d.active!==false||d.id===selected).map(d=>'<option value="'+d.id+'"'+(selected===d.id?' selected':'')+(!canBook(d,date)?' disabled':'')+'>'+esc(d.name)+' · '+esc(d.specialty)+(d.active===false?' (inactive)':providerAway(d,date)?' (away on selected day)':'')+'</option>').join('');}
   function bookingModal(patientId='',walkin=false,visitId='') {
     const v=visitId?visit(visitId):null, date=v?.date||(walkin?today():ui.date),selected=patientId||v?.patientId||'';
     openModal(v?'Edit appointment':walkin?'Register a walk-in':'Book a visit',walkin?'Create a same-day visit and add the patient to the waiting queue.':'Appointment slots are 15 minutes. Select a patient and doctor.',
       '<form id="booking-form" data-visit="'+(visitId||'')+'">'+errorBox+'<input type="hidden" name="walkin" value="'+walkin+'"><div class="form-grid">'+
       field('<label for="patient-picker-search">Find patient</label>','<input id="patient-picker-search" type="search" placeholder="Name, ID or phone"><select id="f-patientId" name="patientId" aria-label="Select patient" required>'+patientOptions(selected)+'</select>','New here? '+(v?'Select the correct existing patient.':'<button type="button" class="text-button" data-action="register">Register a new patient</button>'),true)+
-      field('<label for="f-doctorId">Doctor <span class="required">*</span></label>','<select id="f-doctorId" name="doctorId" required><option value="">Select a doctor</option>'+db.doctors.map(d=>'<option value="'+d.id+'"'+(v?.doctorId===d.id?' selected':'')+'>'+esc(d.name)+' · '+esc(d.specialty)+'</option>').join('')+'</select>')+
+      field('<label for="f-doctorId">Doctor <span class="required">*</span></label>','<select id="f-doctorId" name="doctorId" required>'+bookingDoctorOptions(date,v?.doctorId)+'</select>','<button type="button" class="text-button" data-action="nav-providers">Manage providers</button>')+
       field('<label for="f-type">Visit type</label>','<select id="f-type" name="type"><option'+(v?.type==='Consultation'?' selected':'')+'>Consultation</option><option'+(v?.type==='Follow-up'?' selected':'')+'>Follow-up</option></select>')+
       input('Date <span class="required">*</span>','date','date',date,'required min="'+today()+'"'+(walkin?' readonly':''))+
       input('Time <span class="required">*</span>','time','time',v?.time||'11:30','required step="900" min="08:00" max="19:45"')+
@@ -175,7 +212,7 @@
       formFooter(v?'Save appointment':walkin?'Check in walk-in':'Book appointment','booking-form'));
     if(v)updateBookingFee();
   }
-  function updateBookingFee() {const d=doctor($('#f-doctorId')?.value);if($('#booking-fee'))$('#booking-fee').innerHTML='<span>Consultation fee</span><strong>'+(d?money(d.fee):'Select a doctor')+'</strong>';}
+  function updateBookingFee() {const d=doctor($('#f-doctorId')?.value),v=visit($('#booking-form')?.dataset.visit);if($('#booking-fee'))$('#booking-fee').innerHTML='<span>Consultation fee</span><strong>'+(d?money(v&&v.doctorId===d.id?v.consultationFee??d.fee:d.fee):'Select a doctor')+'</strong>';}
   function patientDetail(id) {
     const p=patient(id);if(!p)return;
     const visits=db.visits.filter(v=>v.patientId===id).sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time)),invoices=db.invoices.filter(i=>i.patientId===id);
@@ -200,8 +237,9 @@
   function receiptModal(id) {const i=invoice(id);if(!i)return;openModal('Invoice & receipt',i.id+' · '+labels[invStatus(i)],receiptBody(i),btn('Close','close-modal')+(invBalance(i)?btn('Collect payment','payment',id,'secondary'):'')+btn('Print receipt','print',id,'primary','print'));}
   function newInvoiceModal(visitId='') {
     const v=visitId?visit(visitId):null,d=v?doctor(v.doctorId):null;
+    const fee=v?.consultationFee??d?.fee;
     if(v&&db.invoices.some(i=>i.visitId===v.id))return paymentModal(db.invoices.find(i=>i.visitId===v.id).id);
-    openModal('Create an invoice','Add a simple charge to an existing patient record.','<form id="invoice-form" data-visit="'+visitId+'">'+errorBox+'<div class="form-grid">'+field('<label for="f-patientId">Patient <span class="required">*</span></label>','<select id="f-patientId" name="patientId" required>'+patientOptions(v?.patientId)+'</select>','',true)+input('Description <span class="required">*</span>','description','text',d?'Consultation · '+d.specialty:'','required maxlength="100" placeholder="e.g. Consultation fee"')+input('Unit price (₹) <span class="required">*</span>','price','number',d?d.fee:'','required min="1" max="100000" step="1"')+input('Quantity','quantity','number',1,'required min="1" max="99" step="1"')+input('Discount (₹)','discount','number',0,'required min="0" step="1"')+'</div><div class="balance-callout"><span>Invoice total</span><strong id="new-invoice-total">'+money(d?.fee||0)+'</strong></div><p class="field-hint">This demo uses simple charges with no tax calculation.</p></form>',formFooter('Create invoice','invoice-form'));
+    openModal('Create an invoice','Add a simple charge to an existing patient record.','<form id="invoice-form" data-visit="'+visitId+'">'+errorBox+'<div class="form-grid">'+field('<label for="f-patientId">Patient <span class="required">*</span></label>','<select id="f-patientId" name="patientId" required>'+patientOptions(v?.patientId)+'</select>','',true)+input('Description <span class="required">*</span>','description','text',d?'Consultation · '+d.specialty:'','required maxlength="100" placeholder="e.g. Consultation fee"')+input('Unit price (₹) <span class="required">*</span>','price','number',fee??'','required min="0" max="100000" step="1"')+input('Quantity','quantity','number',1,'required min="1" max="99" step="1"')+input('Discount (₹)','discount','number',0,'required min="0" step="1"')+'</div><div class="balance-callout"><span>Invoice total</span><strong id="new-invoice-total">'+money(fee||0)+'</strong></div><p class="field-hint">This demo uses simple charges with no tax calculation.</p></form>',formFooter('Create invoice','invoice-form'));
   }
   function confirmVisit(id,kind) {
     const v=visit(id);if(!v)return;
@@ -213,12 +251,13 @@
   function ensureInvoice(v) {
     let i=db.invoices.find(i=>i.visitId===v.id);if(i)return i;
     const d=doctor(v.doctorId);
-    i={id:'INV'+db.nextInvoice++,patientId:v.patientId,visitId:v.id,date:today(),items:[{description:'Consultation · '+d.specialty,quantity:1,unitPrice:d.fee}],discount:0,paid:0,paymentMethod:'',payments:[]};
+    i={id:'INV'+db.nextInvoice++,patientId:v.patientId,visitId:v.id,date:today(),items:[{description:'Consultation · '+d.specialty,quantity:1,unitPrice:v.consultationFee??d.fee}],discount:0,paid:0,paymentMethod:'',payments:[]};
     db.invoices.push(i);return i;
   }
   function checkIn(v) {
     if(v.status!=='scheduled'){toast('This patient is already checked in or the visit is closed.',true);return false;}
     if(v.date!==today()){toast('Only today’s appointments can be checked in.',true);return false;}
+    if(!canBook(doctor(v.doctorId),v.date)){toast('This provider is inactive or away today. Reschedule the visit with an available provider.',true);return false;}
     const next=Math.max(0,...db.visits.filter(x=>x.date===today()&&x.token).map(x=>Number(x.token.replace(/\D/g,''))||0))+1;
     v.status='waiting';v.checkInAt=new Date().toISOString();v.token='A'+String(next).padStart(3,'0');ensureInvoice(v);log(patient(v.patientId).name+' checked in · '+v.token,'checkin');return true;
   }
@@ -248,13 +287,15 @@
   document.addEventListener('click',e=>{
     if(document.body.classList.contains('menu-open')&&!e.target.closest('.sidebar,#menu-button')){document.body.classList.remove('menu-open');$('#menu-button').setAttribute('aria-expanded','false');return;}
     const link=e.target.closest('a[href^="#"]');
-    if(link){const route=link.getAttribute('href').slice(1);if(['overview','patients','appointments','queue','billing','reports'].includes(route)){e.preventDefault();closeModal();navigate(route);return;}}
+    if(link){const route=link.getAttribute('href').slice(1);if(routes.includes(route)){e.preventDefault();closeModal();navigate(route);return;}}
     const el=e.target.closest('[data-action]');if(!el)return;const a=el.dataset.action,id=el.dataset.id;
     if(a.startsWith('nav-')){closeModal();navigate(a.slice(4));return;}
     const map={
       menu:()=>{const open=document.body.classList.toggle('menu-open');$('#menu-button').setAttribute('aria-expanded',String(open));},
       'close-modal':closeModal,guide:guideModal,register:registerModal,book:()=>bookingModal(),'book-patient':()=>bookingModal(id),'book-walkin':()=>bookingModal('',true),'edit-visit':()=>bookingModal('',false,id),
       'patient-detail':()=>patientDetail(id),'visit-detail':()=>visitDetail(id),payment:()=>paymentModal(id),receipt:()=>receiptModal(id),'new-invoice':()=>newInvoiceModal(),'bill-visit':()=>newInvoiceModal(id),
+      'add-provider':()=>providerModal(),'edit-provider':()=>providerModal(id),'provider-filter':()=>{ui.providers=id;render();},
+      'provider-appointments':()=>{navigate('appointments');ui.doctor=id;render();},
       checkin:()=>{const v=visit(id);if(v&&checkIn(v)){closeModal();persist();render();toast(patient(v.patientId).name+' checked in · '+v.token);}},
       call:()=>transition(id,'called'),start:()=>transition(id,'in-consultation'),complete:()=>transition(id,'completed'),'return-queue':()=>transition(id,'waiting'),undo:undoTransition,
       'cancel-confirm':()=>confirmVisit(id,'cancelled'),'noshow-confirm':()=>confirmVisit(id,'no-show'),'cancel-visit':()=>transition(id,'cancelled'),'noshow-visit':()=>transition(id,'no-show'),
@@ -263,7 +304,7 @@
       'export-summary':downloadSummary,
       print:()=>{$('#print-receipt').innerHTML=receiptBody(invoice(id));window.print();},
       'reset-confirm':()=>openModal('Reset the demo?','Start again with the original sample patients.','<p>This removes your demo changes in this browser, including new patients, appointments and payment records.</p>',btn('Keep my changes','close-modal')+btn('Reset demo','reset','','danger')),
-      reset:()=>{db=window.CareDeskSeed();pendingUndo=null;ui.search='';$('#global-search').value='';persist();closeModal();navigate('overview');toast('The demo is ready for a fresh start.');}
+      reset:()=>{db=window.CareDeskSeed();normalizeProviderData();pendingUndo=null;ui.search='';ui.providers='all';$('#global-search').value='';persist();closeModal();navigate('overview');toast('The demo is ready for a fresh start.');}
     };
     if(map[a])map[a]();
   });
@@ -284,9 +325,24 @@
     if(e.target.id==='doctor-filter'){ui.doctor=e.target.value;render();}
     if(e.target.id==='view-date'&&e.target.value){ui.date=e.target.value;render();}
     if(e.target.id==='f-doctorId')updateBookingFee();
+    if(e.target.id==='f-date'&&$('#booking-form')){const select=$('#f-doctorId'),selected=select.value;select.innerHTML=bookingDoctorOptions(e.target.value,selected);updateBookingFee();}
   });
   document.addEventListener('submit',e=>{
     e.preventDefault();const f=e.target;if(!f.checkValidity()){f.reportValidity();return;}const data=Object.fromEntries(new FormData(f));pendingUndo=null;document.querySelectorAll('.toast-action').forEach(button=>button.remove());
+    if(f.id==='provider-form') {
+      const d=f.dataset.provider?doctor(f.dataset.provider):null,name=data.providerName.trim(),specialtyInput=data.specialty.trim(),room=data.room.trim(),fee=Number(data.fee),phone=data.providerPhone.trim(),digits=phone.replace(/\D/g,'');
+      if(name.replace(/^Dr\.?\s*/i,'').trim().length<2)return formError('Enter the provider’s name.');
+      if(specialtyInput.length<2||!room)return formError('Enter a specialty and consultation room.');
+      if(!Number.isInteger(fee)||fee<0||fee>100000)return formError('Enter a consultation fee from ₹0 to ₹1,00,000 in whole rupees.');
+      if(phone&&(!/^[+\d ()-]+$/.test(phone)||digits.length<10||digits.length>15))return formError('Use a 10–15 digit phone number, or leave it blank.');
+      if(!['Available','Away'].includes(data.availability))return formError('Choose today’s availability.');
+      const specialty=db.doctors.find(x=>x.specialty.toLowerCase()===specialtyInput.toLowerCase())?.specialty||specialtyInput;
+      if(db.doctors.some(x=>x.id!==d?.id&&x.name.toLowerCase().replace(/^dr\.?\s*/,'')===name.toLowerCase().replace(/^dr\.?\s*/,'')&&x.specialty.toLowerCase()===specialty.toLowerCase()))return formError('A provider with this name and specialty already exists. Edit the existing record.');
+      const record=d||{id:'D'+(Math.max(0,...db.doctors.map(x=>Number(x.id.replace(/\D/g,''))||0))+1),color:['teal','blue','purple','amber'][db.doctors.length%4]};
+      Object.assign(record,{name,specialty,room,fee,phone,email:data.providerEmail.trim(),active:!!data.active,status:data.availability,awayDate:data.availability==='Away'?today():null,initials:initials(name)});
+      if(!d)db.doctors.push(record);
+      log(name+' · provider '+(d?'updated':'added'),'provider');persist();closeModal();render();toast(d?'Provider updated.':'Provider added · '+record.id);
+    }
     if(f.id==='register-form') {
       const name=data.name.trim(),age=Number(data.age),phone=data.phone.trim(),digits=phone.replace(/\D/g,'');
       if(name.length<2)return formError('Enter the patient’s full name.');
@@ -300,6 +356,7 @@
     if(f.id==='booking-form') {
       const p=patient(data.patientId),d=doctor(data.doctorId),v=f.dataset.visit?visit(f.dataset.visit):null;
       if(!p||!d)return formError('Select a patient and a doctor.');
+      if(!canBook(d,data.date))return formError(d.active===false?'This provider is inactive. Choose another provider.':'This provider is away on the selected day. Choose another date or doctor.');
       if(data.date<today())return formError('Choose today or a future date.');
       if(data.walkin==='true'&&data.date!==today())return formError('Walk-ins must be scheduled for today.');
       if(!/^(0[8-9]|1[0-9]):(00|15|30|45)$/.test(data.time))return formError('Choose a 15-minute slot between 8:00 AM and 7:45 PM.');
@@ -307,7 +364,8 @@
       if(db.visits.some(x=>x.id!==v?.id&&x.date===data.date&&x.doctorId===d.id&&x.time===data.time&&active(x)))return formError('This doctor already has a visit at that time. Choose another 15-minute slot.');
       if(db.visits.some(x=>x.id!==v?.id&&x.patientId===p.id&&x.date===data.date&&x.time===data.time&&active(x)))return formError('This patient already has an appointment at that time.');
       const record=v||{id:'V'+db.nextVisit++,status:'scheduled',token:null,checkInAt:null,completedAt:null,createdAt:new Date().toISOString()};
-      Object.assign(record,{patientId:p.id,doctorId:d.id,date:data.date,time:data.time,type:data.type,notes:data.notes.trim()});if(!v)db.visits.push(record);
+      const consultationFee=v&&v.doctorId===d.id?(v.consultationFee??d.fee):d.fee;
+      Object.assign(record,{patientId:p.id,doctorId:d.id,date:data.date,time:data.time,type:data.type,notes:data.notes.trim(),consultationFee});if(!v)db.visits.push(record);
       if(data.walkin==='true')checkIn(record);else log(p.name+' · '+(v?'appointment rescheduled':'appointment booked'),'appointment');
       persist();closeModal();render();toast(data.walkin==='true'?p.name+' checked in · '+record.token:v?'Appointment updated.':'Appointment booked for '+dateLabel(data.date)+' at '+timeLabel(data.time));
     }
@@ -322,7 +380,7 @@
       const p=patient(data.patientId),price=Number(data.price),quantity=Number(data.quantity),discount=Number(data.discount);
       if(!p)return formError('Select a patient.');
       if(!data.description.trim())return formError('Add a charge description.');
-      if(![price,quantity,discount].every(Number.isInteger)||price<1||price>100000||quantity<1||quantity>99||discount<0||discount>price*quantity)return formError('Check the price and quantity. Discount cannot exceed the subtotal.');
+      if(![price,quantity,discount].every(Number.isInteger)||price<0||price>100000||quantity<1||quantity>99||discount<0||discount>price*quantity)return formError('Check the price and quantity. Discount cannot exceed the subtotal.');
       const v=f.dataset.visit?visit(f.dataset.visit):null;if(v&&v.patientId!==p.id)return formError('The invoice patient must match this visit.');
       if(v&&db.invoices.some(i=>i.visitId===v.id))return formError('This visit already has an invoice.');
       const i={id:'INV'+db.nextInvoice++,patientId:p.id,visitId:v?.id||null,date:today(),items:[{description:data.description.trim(),quantity,unitPrice:price}],discount,paid:0,paymentMethod:'',payments:[]};
@@ -337,9 +395,9 @@
       if(nodes.length){const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}
     }
   });
-  window.addEventListener('hashchange',()=>{const route=location.hash.slice(1);if(['overview','patients','appointments','queue','billing','reports'].includes(route)&&ui.route!==route)navigate(route);});
+  window.addEventListener('hashchange',()=>{const route=location.hash.slice(1);if(routes.includes(route)&&ui.route!==route)navigate(route);});
   $('#hospital-icon').innerHTML=icon('hospital');$('#reset-icon').innerHTML=icon('reset');$('#search-icon').innerHTML=icon('search');$('#help-button').innerHTML=icon('help');$('#menu-button').innerHTML=icon('menu');
-  ui.route=['overview','patients','appointments','queue','billing','reports'].includes(location.hash.slice(1))?location.hash.slice(1):'overview';
+  ui.route=routes.includes(location.hash.slice(1))?location.hash.slice(1):'overview';
   persist();render();if(recovered)toast('A fresh sample workspace has been loaded.');
   setInterval(()=>{if(ui.route==='queue'&&!$('#modal-root').children.length)render();},60000);
 })();
