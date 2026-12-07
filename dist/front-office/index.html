@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#122b38">
+  <meta name="description" content="Explore the CareDesk Front Office workspace, part of a connected hospital prototype using fictional sample data.">
+  <title>Front Office · CareDesk</title>
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <link rel="stylesheet" href="../styles.css">
+  <script defer src="../data.js"></script>
+  <link rel="stylesheet" href="../workspace.css">
+  <link rel="stylesheet" href="../provider.css">
+  <link rel="stylesheet" href="../admin.css">
+  <script defer src="../provider.js"></script>
+  <script defer src="../admin.js"></script>
+  <script defer src="../app.js"></script>
+</head>
+<body data-workspace="front-office">
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Main navigation">
+      <a class="brand" href="#overview" aria-label="CareDesk Front Office overview"><span class="brand-mark">✚</span><span><span class="brand-name">CareDesk</span><span class="brand-caption">Front Office</span></span></a>
+      <button class="workspace-switch" data-action="workspace-menu" aria-label="Switch workspace"><span class="workspace-icon" id="hospital-icon"></span><span class="workspace-info"><strong id="workspace-hospital">Meadow Hospital</strong><span>Switch workspace <span aria-hidden="true">⌄</span></span></span></button>
+      <p class="nav-label">Front Office</p>
+      <nav id="navigation"></nav>
+      <div class="sidebar-bottom">
+        <div class="sidebar-help"><span class="eyebrow">A little less busywork.</span><strong>A little more care.</strong><p>Manage arrivals, appointments and payments.</p><button class="button secondary small full" data-action="guide">Try the walkthrough</button></div>
+        <button class="nav-item" data-action="reset-confirm"><span id="reset-icon"></span><span>Reset demo</span></button>
+        <div class="profile"><span class="avatar teal" id="profile-avatar">FO</span><div><strong id="profile-name">Front Office</strong><span id="profile-caption">Reception & patient services</span></div><span class="availability-dot" title="Demo workspace available"></span></div>
+      </div>
+    </aside>
+    <div class="main-shell">
+      <header class="topbar">
+        <button class="icon-button mobile-menu" id="menu-button" data-action="menu" aria-label="Open navigation" aria-expanded="false"></button>
+        <div class="breadcrumb"><a href="/" aria-label="All CareDesk workspaces">CareDesk</a> <span>/</span> <strong id="breadcrumb-current">Overview</strong></div>
+        <div class="global-search"><span id="search-icon"></span><input id="global-search" type="search" placeholder="Find a patient by name, ID or phone…" aria-label="Search patients, appointments and invoices"><kbd>/</kbd></div>
+        <div class="topbar-actions"><span class="demo-pill"><span></span>Demo</span><button class="button secondary small share-button" data-action="share-workspace" id="share-button" aria-label="Share this workspace">Share</button><button class="icon-button" data-action="guide" id="help-button" aria-label="Open prototype guide"></button></div>
+      </header>
+      <main id="main" class="page-content" tabindex="-1"></main>
+      <footer class="app-footer"><span>CareDesk · Front Office · Fictional demo data</span><span id="storage-label">Shared across workspaces in this browser</span></footer>
+    </div>
+  </div>
+  <div id="modal-root"></div>
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+  <div id="print-receipt"></div>
+</body>
+</html>

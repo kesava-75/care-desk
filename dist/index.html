@@ -1,42 +1,24 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#122b38">
-  <meta name="description" content="CareDesk is an interactive hospital front office prototype for patient registration, appointments, queues and billing. Explore with fictional demo data.">
-  <title>CareDesk · Hospital Front Office</title>
+  <meta name="description" content="Explore CareDesk's three connected hospital demo workspaces: Front Office, Provider Portal, and Administration. Open or share each workspace.">
+  <title>Three workspaces, one CareDesk</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <link rel="stylesheet" href="./styles.css">
-  <script defer src="./data.js"></script>
-  <script defer src="./app.js"></script>
+  <link rel="stylesheet" href="./styles.css"><link rel="stylesheet" href="./workspace.css">
+  <script defer src="./hub.js"></script>
 </head>
-<body>
-  <div class="app-shell">
-    <aside class="sidebar" aria-label="Main navigation">
-      <a class="brand" href="#overview" aria-label="CareDesk overview"><span class="brand-mark">✚</span><span><span class="brand-name">CareDesk</span><span class="brand-caption">Hospital front office</span></span></a>
-      <div class="workspace-switch"><span class="workspace-icon" id="hospital-icon"></span><span class="workspace-info"><strong>Meadow Hospital</strong><span>Demo workspace</span></span></div>
-      <p class="nav-label">WORKSPACE</p>
-      <nav id="navigation"></nav>
-      <div class="sidebar-bottom">
-        <div class="sidebar-help"><span class="eyebrow">A little less busywork.</span><strong>A little more care.</strong><p>Explore the complete front desk journey.</p><button class="button secondary small full" data-action="guide">Try the walkthrough</button></div>
-        <button class="nav-item" data-action="reset-confirm"><span id="reset-icon"></span><span>Reset demo</span></button>
-        <div class="profile"><span class="avatar teal">FD</span><div><strong>Front desk</strong><span>Reception workspace</span></div><span class="availability-dot" title="Demo workspace available"></span></div>
-      </div>
-    </aside>
-    <div class="main-shell">
-      <header class="topbar">
-        <button class="icon-button mobile-menu" id="menu-button" data-action="menu" aria-label="Open navigation" aria-expanded="false"></button>
-        <div class="breadcrumb">Workspace <span>/</span> <strong id="breadcrumb-current">Overview</strong></div>
-        <div class="global-search"><span id="search-icon"></span><input id="global-search" type="search" placeholder="Find a patient by name, ID or phone…" aria-label="Search patients, appointments and invoices"><kbd>/</kbd></div>
-        <div class="topbar-actions"><span class="demo-pill"><span></span>Demo · sample data</span><button class="icon-button" data-action="guide" id="help-button" aria-label="Open prototype guide"></button></div>
-      </header>
-      <main id="main" class="page-content" tabindex="-1"></main>
-      <footer class="app-footer"><span>CareDesk prototype · Fictional patients</span><span id="storage-label">Changes saved in this browser</span></footer>
-    </div>
-  </div>
-  <div id="modal-root"></div>
-  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
-  <div id="print-receipt"></div>
-</body>
-</html>
+<body class="hub-page">
+  <header class="hub-header"><a class="hub-brand" href="/" aria-label="CareDesk home"><span class="brand-mark">✚</span><span class="brand-name">CareDesk</span></a><span class="hub-header-label">HOSPITAL WORKSPACE DEMO</span><span class="demo-pill">Fictional sample data</span></header>
+  <main class="hub-main">
+    <section class="hub-intro"><div class="hub-kicker"><span></span> ONE HOSPITAL. THREE WORKSPACES.</div><h1>Connected care.<br><span>A place for every team.</span></h1><p>From the first hello to the next follow-up, give each team a focused workspace. Choose a role to explore, or share its link with your team.</p><div class="hub-meta"><span class="hospital-label">✚ <strong id="hub-hospital">Meadow Hospital</strong></span><span class="hub-separator"></span><span>Interactive prototype</span></div></section>
+    <section class="workspace-cards" aria-label="Choose a workspace">
+      <article class="hub-card front-office-card"><div class="hub-card-top"><span class="hub-workspace-icon teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 21v-5h6v5m-3-15v6m-3-3h6"/></svg></span><span class="hub-card-number">01 / RECEPTION</span></div><h2>Front Office</h2><p class="hub-card-description">Make every arrival feel effortless.</p><div class="hub-card-preview"><div><span class="mini-dot teal"></span><strong>Ready for the day</strong><span>Reception</span></div><ul><li>Patient registration <span>→</span></li><li>Appointments & live queue <span>→</span></li><li>Billing & receipts <span>→</span></li></ul></div><p class="hub-card-detail">Welcome patients, book visits, manage check-in and take care of payments.</p><div class="hub-card-actions"><a href="/front-office/" class="button primary">Open Front Office <span aria-hidden="true">→</span></a><button class="hub-copy" data-copy="/front-office/" aria-label="Copy Front Office link">Copy link</button></div></article>
+      <article class="hub-card provider-card-hub"><div class="hub-card-top"><span class="hub-workspace-icon blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v3m8-3v3M4 4v5a6 6 0 0 0 12 0V4M10 15v2a4 4 0 0 0 8 0v-3"/><circle cx="18" cy="11" r="3"/></svg></span><span class="hub-card-number">02 / CLINICAL</span></div><h2>Provider Portal</h2><p class="hub-card-description">More clarity around every consultation.</p><div class="hub-card-preview"><div><span class="mini-dot blue"></span><strong>Focused on your patients</strong><span>Provider</span></div><ul><li>My day & assigned queue <span>→</span></li><li>Patient history & visit notes <span>→</span></li><li>Plans & follow-up <span>→</span></li></ul></div><p class="hub-card-detail">Preview a doctor’s day, document a consultation and hand completed visits back to reception.</p><div class="hub-card-actions"><a href="/provider/" class="button primary">Open Provider Portal <span aria-hidden="true">→</span></a><button class="hub-copy" data-copy="/provider/" aria-label="Copy Provider Portal link">Copy link</button></div></article>
+      <article class="hub-card admin-card-hub"><div class="hub-card-top"><span class="hub-workspace-icon purple"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span><span class="hub-card-number">03 / OPERATIONS</span></div><h2>Administration</h2><p class="hub-card-description">Keep the whole hospital in step.</p><div class="hub-card-preview"><div><span class="mini-dot purple"></span><strong>People & operations</strong><span>Admin</span></div><ul><li>Providers, fees & availability <span>→</span></li><li>Staff directory & role labels <span>→</span></li><li>Departments, rooms & activity <span>→</span></li></ul></div><p class="hub-card-detail">Manage provider records and the demo staff directory, with a clear view of daily operations.</p><div class="hub-card-actions"><a href="/admin/" class="button primary">Open Administration <span aria-hidden="true">→</span></a><button class="hub-copy" data-copy="/admin/" aria-label="Copy Administration link">Copy link</button></div></article>
+    </section>
+    <section class="hub-journey" aria-labelledby="journey-title"><div><span class="eyebrow">TRY THE CONNECTED JOURNEY</span><h2 id="journey-title">One patient. A clear next step.</h2></div><ol><li><span>1</span><div><strong>Register & check in</strong><small>Front Office</small></div></li><li><span>2</span><div><strong>Consult & document</strong><small>Provider Portal</small></div></li><li><span>3</span><div><strong>Complete & collect</strong><small>Front Office</small></div></li></ol></section>
+    <aside class="hub-demo-note"><span class="note-symbol" aria-hidden="true">i</span><p><strong>Share the experience.</strong> Anyone with a link can explore. Changes carry across workspaces in the same browser; each visitor has their own demo. Role previews do not restrict access. Use fictional information only.</p></aside>
+  </main><footer class="hub-footer"><span>CareDesk · Thoughtfully connected.</span><span>Hospital application prototype</span></footer><div class="toast-stack" id="toast-stack" aria-live="polite"></div><div id="copy-fallback" class="hub-copy-fallback" hidden><label for="fallback-url">Copy this workspace link</label><input id="fallback-url" readonly><button id="dismiss-copy" class="button secondary small">Done</button></div>
+</body></html>

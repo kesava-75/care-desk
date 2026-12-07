@@ -31,6 +31,8 @@
     receipt:'<path d="M5 3h14v18l-3-2-4 2-4-2-3 2zM9 7h6M9 11h6m-6 4h3"/>',
     stethoscope:'<path d="M6 3v3m8-3v3M4 4v5a6 6 0 0 0 12 0V4M10 15v2a4 4 0 0 0 8 0v-3"/><circle cx="18" cy="11" r="3"/>',
     download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',
+    share:'<path d="M12 16V3m-4 4 4-4 4 4M7 11H4v10h16V11h-3"/>',
+    copy:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V3H3v13h5"/>',
     edit:'<path d="m16 3 5 5-12 12-6 1 1-6zM13 6l5 5"/>',
     info:'<circle cx="12" cy="12" r="9"/><path d="M12 10v7m0-10h.01"/>',
     sparkle:'<path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/>',
@@ -41,8 +43,18 @@
   let db, storageOkay = true, recovered = false;
   try {const raw = localStorage.getItem(storageKey); db = raw ? JSON.parse(raw) : window.CareDeskSeed(); if(db.version !== 1 || !['patients','doctors','visits','invoices','activity'].every(k => Array.isArray(db[k]))) throw Error('Invalid demo');}
   catch {db = window.CareDeskSeed(); recovered = true;}
-  const routes = ['overview','patients','providers','appointments','queue','billing','reports'];
-  let ui = {route:'overview',date:today(),search:'',tab:'all',doctor:'all',billing:'all',providers:'all'};
+  const workspaceKey = document.body.dataset.workspace || 'front-office';
+  const workspaces = {
+    'front-office': {label:'Front Office',caption:'Reception & patient services',initials:'FO',color:'teal',home:'overview',icon:'hospital',description:'Register patients, book appointments, manage arrivals and collect payments.',items:[['overview','grid','Overview'],['patients','users','Patients'],['appointments','calendar','Appointments'],['queue','queue','Live queue'],['billing','wallet','Billing'],['reports','chart','Daily summary']]},
+    provider: {label:'Provider Portal',caption:'Clinical workspace',initials:'PR',color:'blue',home:'my-day',icon:'stethoscope',description:'Review your day, document consultations and complete patient visits.',items:[['my-day','grid','My day'],['my-patients','users','My patients'],['consultations','stethoscope','Consultations']]},
+    admin: {label:'Administration',caption:'Hospital operations',initials:'AD',color:'purple',home:'admin-overview',icon:'chart',description:'Manage providers, fees, rooms and the demo staff directory.',items:[['admin-overview','grid','Overview'],['providers','stethoscope','Providers'],['team','users','Staff directory'],['departments','hospital','Departments & rooms'],['reports','chart','Daily summary'],['audit','clock','Activity']]}
+  };
+  const workspace = workspaces[workspaceKey] || workspaces['front-office'];
+  const routes = workspace.items.map(x=>x[0]);
+  const modules = [window.CareDeskProvider,window.CareDeskAdmin].filter(Boolean);
+  const workspaceModule = workspaceKey==='provider'?window.CareDeskProvider:workspaceKey==='admin'?window.CareDeskAdmin:null;
+  const incomingDoctor = new URLSearchParams(location.search).get('doctor');
+  let ui = {route:workspace.home,date:today(),search:'',tab:'all',doctor:incomingDoctor||'all',clinician:incomingDoctor||db.doctors.find(d=>d.active!==false)?.id||db.doctors[0]?.id,billing:'all',providers:'all'};
   let previousFocus = null, pendingUndo = null;
   const patient = (id) => db.patients.find(p => p.id === id);
   const doctor = (id) => db.doctors.find(d => d.id === id);
@@ -75,14 +87,14 @@
   function patientCell(p,sub) {return '<button class="patient-cell" data-action="patient-detail" data-id="'+esc(p.id)+'">'+avatar(p,['teal','blue','purple','amber','rose'][Number(p.id.slice(1))%5])+'<span class="patient-meta"><span class="primary-text">'+esc(p.name)+'</span><span class="secondary-text">'+esc(sub || p.id+' · '+p.age+' yrs · '+p.gender)+'</span></span></button>';}
   function empty(title,subtitle = '',action = '') {return '<div class="empty-state">'+icon('search')+'<strong>'+esc(title)+'</strong><p>'+esc(subtitle)+'</p>'+action+'</div>';}
   function statCard(title,value,foot,ico,color = 'teal') {return '<div class="stat-card"><div class="stat-top"><span class="stat-label">'+title+'</span><span class="stat-icon '+color+'">'+icon(ico)+'</span></div><div class="stat-value">'+value+'</div><div class="stat-foot">'+foot+'</div></div>';}
-  function heading(title,subtitle,actions = '') {return '<section class="page-heading"><div><div class="eyebrow">FRONT OFFICE</div><h1 class="page-title">'+title+'</h1><p class="subtitle">'+subtitle+'</p></div><div class="heading-actions">'+actions+'</div></section>';}
+  function heading(title,subtitle,actions = '') {return '<section class="page-heading"><div><div class="eyebrow">'+workspace.label+'</div><h1 class="page-title">'+title+'</h1><p class="subtitle">'+subtitle+'</p></div><div class="heading-actions">'+actions+'</div></section>';}
   function doctorSelect(id='doctor-filter') {return '<select class="select" id="'+id+'" aria-label="Filter by doctor"><option value="all">All doctors</option>'+db.doctors.map(d=>'<option value="'+d.id+'"'+(ui.doctor===d.id?' selected':'')+'>'+esc(d.name)+'</option>').join('')+'</select>';}
   function visitsFor(date = ui.date) {return db.visits.filter(v=>v.date===date && matches(patient(v.patientId)) && (ui.doctor==='all' || v.doctorId===ui.doctor));}
   function visitAction(v) {
     if(v.status==='scheduled')return (v.date===today()?(canBook(doctor(v.doctorId),v.date)?btn('Check in','checkin',v.id,'primary small'):btn('Reschedule','edit-visit',v.id,'secondary small')):btn('Details','visit-detail',v.id));
     if(v.status==='waiting')return btn('Call patient','call',v.id,'secondary small');
-    if(v.status==='called')return btn('Start visit','start',v.id,'primary small');
-    if(v.status==='in-consultation')return btn('Complete','complete',v.id,'secondary small');
+    if(v.status==='called')return btn('Open provider','open-provider',v.id,'primary small','stethoscope');
+    if(v.status==='in-consultation')return btn('Open provider','open-provider',v.id,'secondary small','stethoscope');
     if(v.status==='completed'){const i=db.invoices.find(i=>i.visitId===v.id);return i?btn(invBalance(i)?'Collect payment':'Receipt',invBalance(i)?'payment':'receipt',i.id,'ghost small'):btn('Create bill','bill-visit',v.id,'ghost small');}
     return btn('Details','visit-detail',v.id,'ghost small');
   }
@@ -92,10 +104,15 @@
     return '<div class="table-wrap"><table class="data-table '+(compact?'compact-table':'')+'"><thead><tr><th>Patient</th>'+(compact?'<th>Visit</th>':'<th>Time / token</th><th>Doctor</th>')+'<th>Status</th><th class="text-right">Next action</th></tr></thead><tbody>'+rows.map(v=>{const d=doctor(v.doctorId);const when='<button class="text-button" data-action="visit-detail" data-id="'+v.id+'">'+timeLabel(v.time)+'</button>';return '<tr><td>'+patientCell(patient(v.patientId),compact?patient(v.patientId).id+' · '+patient(v.patientId).age+' yrs':'')+'</td>'+(compact?'<td><span class="primary-text">'+esc(d.name)+'</span><span class="secondary-text">'+when+(v.token?' · '+esc(v.token):'')+'</span></td>':'<td>'+when+'<span class="secondary-text">'+(v.token?esc(v.token):esc(v.type))+'</span></td><td><span class="primary-text">'+esc(d.name)+'</span><span class="secondary-text">'+esc(d.specialty)+'</span></td>')+'<td>'+status(v.status)+'</td><td class="text-right">'+visitAction(v)+'</td></tr>';}).join('')+'</tbody></table></div>';
   }
   function renderNav() {
-    const items=[['overview','grid','Overview'],['patients','users','Patients'],['providers','stethoscope','Providers'],['appointments','calendar','Appointments'],['queue','queue','Live queue'],['billing','wallet','Billing'],['reports','chart','Daily summary']];
+    const items=workspace.items;
     const count=db.visits.filter(v=>v.date===today()&&['waiting','called'].includes(v.status)).length;
     $('#navigation').innerHTML=items.map(([key,ico,label])=>'<a href="#'+key+'" class="nav-item '+(ui.route===key?'active':'')+'"'+(ui.route===key?' aria-current="page"':'')+'>'+icon(ico)+'<span>'+label+'</span>'+(key==='queue'?'<span class="nav-count">'+count+'</span>':'')+'</a>').join('');
     $('#breadcrumb-current').textContent=items.find(x=>x[0]===ui.route)?.[2] || 'Overview';
+    $('#workspace-hospital').textContent=db.settings?.hospitalName||'Meadow Hospital';
+    const clinician=doctor(ui.clinician);
+    $('#profile-name').textContent=workspaceKey==='provider'&&clinician?clinician.name:workspace.label;
+    $('#profile-caption').textContent=workspaceKey==='provider'?'Preview as provider':workspace.caption;
+    $('#profile-avatar').textContent=workspaceKey==='provider'&&clinician?initials(clinician.name):workspace.initials;
   }
   function overview() {
     const all=db.visits.filter(v=>v.date===today()),waiting=all.filter(v=>['waiting','called'].includes(v.status)),completed=all.filter(v=>v.status==='completed');
@@ -157,8 +174,42 @@
       '<div class="dashboard-grid"><section class="panel"><div class="panel-header"><div><h2 class="panel-title">Visits by department</h2><p class="panel-subtitle">'+dateLabel(ui.date,{day:'numeric',month:'long',year:'numeric'})+'</p></div></div><div class="collection-bars">'+departments.map(d=>'<div class="bar-row"><div><strong>'+esc(d.name)+'</strong><span>'+d.count+' visits</span></div><div class="bar-track"><div class="bar-fill '+d.color+'" style="width:'+d.count/max*100+'%"></div></div></div>').join('')+'</div><div class="panel-body"><h3 class="section-heading">Visit outcomes</h3><div class="summary-grid">'+[['scheduled','Scheduled'],['waiting','Waiting'],['called','Called'],['in-consultation','In consultation'],['completed','Completed'],['cancelled','Cancelled'],['no-show','No-show']].map(([k,n])=>'<div class="summary-item"><span>'+n+'</span><strong>'+visits.filter(v=>v.status===k).length+'</strong></div>').join('')+'</div></div></section>'+
       '<section class="panel"><div class="panel-header"><h2 class="panel-title">Collection breakdown</h2></div><div class="panel-body">'+['UPI','Cash','Card'].map(method=>'<div class="totals-row"><span>'+method+'</span><strong>'+money(payments.filter(p=>p.method===method).reduce((s,p)=>s+p.amount,0))+'</strong></div>').join('')+'<div class="totals-row invoice-total"><span>Total collected</span><strong>'+money(collected)+'</strong></div><p class="field-hint">Collections are based on payment dates. Balances are based on invoice dates and may include part-paid invoices.</p></div></section></div>';
   }
-  function render() {renderNav();$('#main').innerHTML=({overview,patients:patientsView,providers:providersView,appointments:appointmentsView,queue:queueView,billing:billingView,reports:reportsView}[ui.route]||overview)();$('#global-search').placeholder=ui.route==='providers'?'Find a provider by name, specialty or ID…':'Find a patient by name, ID or phone…';$('#global-search').setAttribute('aria-label',ui.route==='providers'?'Search providers':'Search patients, appointments and invoices');$('#storage-label').textContent=storageOkay?'Changes saved in this browser':'Storage unavailable · changes last for this session';}
-  function navigate(route) {if((ui.route==='providers')!==(route==='providers')){ui.search='';$('#global-search').value='';}ui.route=route;ui.tab='all';ui.doctor='all';ui.date=today();location.hash=route;document.body.classList.remove('menu-open');$('#menu-button').setAttribute('aria-expanded','false');render();window.scrollTo({top:0,behavior:'instant'});}
+  function render() {
+    renderNav();
+    const views={overview,patients:patientsView,providers:providersView,appointments:appointmentsView,queue:queueView,billing:billingView,reports:reportsView};
+    const custom=workspaceModule?.render?.(ui.route,api);
+    $('#main').innerHTML=custom || (views[ui.route]||overview)();
+    const searchLabel=workspaceKey==='provider'?'Search my patients':ui.route==='providers'?'Search providers':ui.route==='team'?'Search staff':ui.route==='departments'?'Search departments and rooms':ui.route==='audit'?'Search activity':'Search patients, appointments and invoices';
+    $('#global-search').placeholder=ui.route==='providers'?'Search providers, specialties or rooms…':ui.route==='team'?'Search names or roles…':ui.route==='departments'?'Search departments or rooms…':ui.route==='audit'?'Search recent activity…':'Find a patient by name or ID…';
+    $('#global-search').setAttribute('aria-label',searchLabel);
+    $('#storage-label').textContent=storageOkay?'Shared across workspaces in this browser':'Storage unavailable · changes last for this session';
+    document.title=workspace.label+' · CareDesk';
+  }
+  function navigate(route) {
+    if(!routes.includes(route)) {
+      const destination=Object.keys(workspaces).find(key=>workspaces[key].items.some(item=>item[0]===route));
+      if(destination)location.href='/'+destination+'/#'+route;
+      return;
+    }
+    ui.search='';$('#global-search').value='';ui.route=route;ui.tab='all';ui.doctor='all';ui.date=today();location.hash=route;
+    document.body.classList.remove('menu-open');$('#menu-button').setAttribute('aria-expanded','false');render();window.scrollTo({top:0,behavior:'instant'});
+  }
+  function workspaceMenu() {
+    openModal('Choose a workspace','Three focused workspaces. One connected demo.',
+      '<div class="workspace-options">'+Object.entries(workspaces).map(([key,w])=>'<a class="workspace-option '+(key===workspaceKey?'current':'')+'" href="/'+key+'/"><span class="stat-icon '+w.color+'">'+icon(w.icon)+'</span><span><strong>'+w.label+(key===workspaceKey?'<span class="workspace-current">Current</span>':'')+'</strong><span>'+w.description+'</span></span>'+icon('chevron')+'</a>').join('')+'</div><p class="field-hint">Changes carry across these workspaces in this browser. Each visitor starts with their own fictional demo data.</p>',
+      '<a href="/" class="button secondary">All workspace links</a>'+btn('Close','close-modal','','primary'));
+  }
+  function shareWorkspace() {
+    const url=location.origin+'/'+workspaceKey+'/';
+    openModal('Share '+workspace.label,'Anyone with this link can explore the public demo.',
+      '<label class="share-label" for="share-url">Workspace link</label><div class="share-input-row"><input id="share-url" readonly value="'+esc(url)+'" aria-label="Workspace link">'+btn('Copy link','copy-workspace','','primary','copy')+'</div><div class="form-message"><strong>A fresh demo for every visitor</strong><p>Only the link is shared. Your browser’s changes are not sent to other visitors. The three workspaces share data when opened in the same browser.</p></div>',
+      '<a href="/" class="button secondary">View all three links</a>'+btn('Done','close-modal'));
+  }
+  async function copyWorkspace() {
+    const input=$('#share-url');
+    try {await navigator.clipboard.writeText(input.value);toast('Workspace link copied.');}
+    catch {input.focus();input.select();toast('Select and copy the highlighted link.');}
+  }
   function openModal(title,description,content,footer = '',wide = false) {
     previousFocus=document.activeElement;
     $('#modal-root').innerHTML='<div class="modal-backdrop"><section class="modal '+(wide?'wide':'')+'" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-description"><div class="modal-header"><div><h2 id="modal-title">'+esc(title)+'</h2><p id="modal-description" class="modal-description">'+esc(description)+'</p></div><button class="icon-button" data-action="close-modal" aria-label="Close dialog">'+icon('close')+'</button></div><div class="modal-content">'+content+'</div>'+(footer?'<div class="modal-footer">'+footer+'</div>':'')+'</section></div>';
@@ -233,7 +284,7 @@
     const i=invoice(id);if(!i)return;if(!invBalance(i))return receiptModal(id);
     openModal('Collect payment',patient(i.patientId).name+' · '+i.id,invoiceDetails(i)+'<form id="payment-form" data-invoice="'+id+'">'+errorBox+'<div class="form-grid">'+input('Payment amount (₹) <span class="required">*</span>','amount','number',invBalance(i),'required min="1" max="'+invBalance(i)+'" step="1"')+field('<label for="f-method">Payment method</label>','<select name="method" id="f-method"><option>UPI</option><option>Cash</option><option>Card</option></select>')+'</div><p class="field-hint">Record a full or partial payment. This demo does not process a real transaction.</p></form>',formFooter('Record payment','payment-form'));
   }
-  function receiptBody(i) {return '<div class="receipt-head"><div class="brand-mark">✚</div><h3>Meadow Hospital</h3><p>DEMO RECEIPT · '+esc(i.id)+'</p><span>'+dateLabel(i.date,{day:'numeric',month:'long',year:'numeric'})+'</span></div><div class="detail-grid"><div class="detail-item"><span>Patient</span><strong>'+esc(patient(i.patientId).name)+'</strong></div><div class="detail-item"><span>Patient ID</span><strong>'+i.patientId+'</strong></div></div>'+invoiceDetails(i)+'<h3 class="section-heading">Payment history</h3>'+(i.payments.length?'<div class="payment-history">'+i.payments.map(p=>'<div class="totals-row"><span>'+esc(p.method)+' · '+new Date(p.at).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+'</span><strong>'+money(p.amount)+'</strong></div>').join('')+'</div>':'<p class="muted">No payments recorded.</p>')+'<p class="field-hint">Fictional sample receipt. No real payment was processed.</p>';}
+  function receiptBody(i) {return '<div class="receipt-head"><div class="brand-mark">✚</div><h3>'+esc(db.settings?.hospitalName||'Meadow Hospital')+'</h3><p>DEMO RECEIPT · '+esc(i.id)+'</p><span>'+dateLabel(i.date,{day:'numeric',month:'long',year:'numeric'})+'</span></div><div class="detail-grid"><div class="detail-item"><span>Patient</span><strong>'+esc(patient(i.patientId).name)+'</strong></div><div class="detail-item"><span>Patient ID</span><strong>'+i.patientId+'</strong></div></div>'+invoiceDetails(i)+'<h3 class="section-heading">Payment history</h3>'+(i.payments.length?'<div class="payment-history">'+i.payments.map(p=>'<div class="totals-row"><span>'+esc(p.method)+' · '+new Date(p.at).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+'</span><strong>'+money(p.amount)+'</strong></div>').join('')+'</div>':'<p class="muted">No payments recorded.</p>')+'<p class="field-hint">Fictional sample receipt. No real payment was processed.</p>';}
   function receiptModal(id) {const i=invoice(id);if(!i)return;openModal('Invoice & receipt',i.id+' · '+labels[invStatus(i)],receiptBody(i),btn('Close','close-modal')+(invBalance(i)?btn('Collect payment','payment',id,'secondary'):'')+btn('Print receipt','print',id,'primary','print'));}
   function newInvoiceModal(visitId='') {
     const v=visitId?visit(visitId):null,d=v?doctor(v.doctorId):null;
@@ -246,7 +297,13 @@
     openModal(kind==='cancelled'?'Cancel this appointment?':'Mark as no-show?',patient(v.patientId).name+' · '+dateLabel(v.date)+' · '+timeLabel(v.time),'<p>This visit with '+esc(doctor(v.doctorId).name)+' will remain in appointment history with the updated status.</p>',btn('Keep appointment','close-modal')+btn(kind==='cancelled'?'Cancel appointment':'Mark no-show',kind==='cancelled'?'cancel-visit':'noshow-visit',id,'danger'));
   }
   function guideModal() {
-    openModal('Meet your new front desk','A connected workflow for a small hospital.', '<div class="guide-steps">'+[['Register a patient','Add a fictional patient, or choose one from the directory.','register'],['Book or check in','Schedule a 15-minute visit. Use Walk-in to join today’s queue immediately.','book'],['Move the queue','Call a patient, start the consultation, then mark the visit complete.','nav-queue'],['Collect payment','Record a partial or full payment and open a printable receipt.','nav-billing']].map(([n,t,a],idx)=>'<button class="guide-step" data-action="'+a+'"><span class="guide-step-number">'+(idx+1)+'</span><span><strong>'+n+'</strong><span>'+t+'</span></span>'+icon('chevron')+'</button>').join('')+'</div><div class="form-message"><strong>About this prototype</strong><p>All patients and hospital details are fictional. Edits are saved only in this browser. The demo does not connect to an EHR, send messages or collect real payments. Use sample information only.</p></div>',btn('Start exploring','close-modal','','primary'));
+    const steps=workspaceKey==='provider'?
+      [['Choose your provider','Use Preview as to explore one doctor’s assigned visits.','nav-my-day'],['Call and start a visit','Patients checked in at reception appear in your queue.','nav-my-day'],['Document the consultation','Save a draft, record the plan and complete the visit.','nav-consultations'],['Review patient history','View records for patients assigned to this provider.','nav-my-patients']]:
+      workspaceKey==='admin'?
+      [['Set up providers','Manage specialties, consultation rooms, fees and availability.','nav-providers'],['Explore the staff directory','Add and edit fictional staff members and role labels.','nav-team'],['Review departments and rooms','See how active providers are assigned.','nav-departments'],['Follow hospital activity','Review appointments, visits, payments and administrative changes.','nav-audit']]:
+      [['Register a patient','Add a fictional patient, or choose one from the directory.','register'],['Book and check in','Schedule a 15-minute visit, or add a walk-in to today’s queue.','book'],['Hand over to the provider','Call a patient, then open their Provider Portal to document the visit.','nav-queue'],['Collect payment','Completed visits return to reception for billing and a printable receipt.','nav-billing']];
+    openModal('Explore '+workspace.label,'A connected hospital workflow with fictional sample data.',
+      '<div class="guide-steps">'+steps.map(([n,t,a],idx)=>'<button class="guide-step" data-action="'+a+'"><span class="guide-step-number">'+(idx+1)+'</span><span><strong>'+n+'</strong><span>'+t+'</span></span>'+icon('chevron')+'</button>').join('')+'</div><div class="form-message"><strong>About this prototype</strong><p>Use fictional information only. Changes are saved in this browser and shared across its three workspaces. Role labels are for the demo; they do not restrict access. This prototype does not send messages, create real orders or process payments.</p></div>',btn('Switch workspace','workspace-menu')+btn('Start exploring','close-modal','','primary'));
   }
   function ensureInvoice(v) {
     let i=db.invoices.find(i=>i.visitId===v.id);if(i)return i;
@@ -276,7 +333,9 @@
     const u=pendingUndo;if(!u||Date.now()>u.until){toast('The undo window has ended.',true);return;}
     const v=visit(u.id);if(!v||v.status!==u.next){toast('The visit has changed since that action.',true);return;}
     if(u.prior.status==='in-consultation'&&db.visits.some(x=>x.id!==v.id&&x.date===v.date&&x.doctorId===v.doctorId&&x.status==='in-consultation')){toast('This doctor has started another consultation.',true);return;}
-    Object.assign(v,u.prior);db.activity=db.activity.filter(x=>x.id!==u.eventId);pendingUndo=null;persist();render();toast('Visit status restored.');
+    Object.assign(v,u.prior);
+    if(u.next==='completed'&&v.clinical?.finalizedAt){v.clinical.finalizedAt=null;v.clinical.revision=(Number(v.clinical.revision)||0)+1;}
+    db.activity=db.activity.filter(x=>x.id!==u.eventId);pendingUndo=null;document.querySelectorAll('.toast-action').forEach(button=>button.closest('.toast').remove());closeModal();persist();render();toast('Visit status restored.');
   }
   function downloadSummary() {
     const v=db.visits.filter(v=>v.date===ui.date),i=db.invoices.filter(i=>i.date===ui.date),p=db.invoices.flatMap(i=>i.payments).filter(p=>localDate(new Date(p.at))===ui.date);
@@ -290,12 +349,15 @@
     if(link){const route=link.getAttribute('href').slice(1);if(routes.includes(route)){e.preventDefault();closeModal();navigate(route);return;}}
     const el=e.target.closest('[data-action]');if(!el)return;const a=el.dataset.action,id=el.dataset.id;
     if(a.startsWith('nav-')){closeModal();navigate(a.slice(4));return;}
+    if(workspaceModule?.action?.(a,id,el,api))return;
     const map={
+      'workspace-menu':workspaceMenu,'share-workspace':shareWorkspace,'copy-workspace':copyWorkspace,
+      'open-provider':()=>{const v=visit(id);if(v)location.href='/provider/?doctor='+encodeURIComponent(v.doctorId)+'#my-day';},
       menu:()=>{const open=document.body.classList.toggle('menu-open');$('#menu-button').setAttribute('aria-expanded',String(open));},
       'close-modal':closeModal,guide:guideModal,register:registerModal,book:()=>bookingModal(),'book-patient':()=>bookingModal(id),'book-walkin':()=>bookingModal('',true),'edit-visit':()=>bookingModal('',false,id),
       'patient-detail':()=>patientDetail(id),'visit-detail':()=>visitDetail(id),payment:()=>paymentModal(id),receipt:()=>receiptModal(id),'new-invoice':()=>newInvoiceModal(),'bill-visit':()=>newInvoiceModal(id),
       'add-provider':()=>providerModal(),'edit-provider':()=>providerModal(id),'provider-filter':()=>{ui.providers=id;render();},
-      'provider-appointments':()=>{navigate('appointments');ui.doctor=id;render();},
+      'provider-appointments':()=>{location.href='/front-office/?doctor='+encodeURIComponent(id)+'#appointments';},
       checkin:()=>{const v=visit(id);if(v&&checkIn(v)){closeModal();persist();render();toast(patient(v.patientId).name+' checked in · '+v.token);}},
       call:()=>transition(id,'called'),start:()=>transition(id,'in-consultation'),complete:()=>transition(id,'completed'),'return-queue':()=>transition(id,'waiting'),undo:undoTransition,
       'cancel-confirm':()=>confirmVisit(id,'cancelled'),'noshow-confirm':()=>confirmVisit(id,'no-show'),'cancel-visit':()=>transition(id,'cancelled'),'noshow-visit':()=>transition(id,'no-show'),
@@ -303,12 +365,13 @@
       'prev-date':()=>{const d=new Date(ui.date+'T12:00:00');d.setDate(d.getDate()-1);ui.date=localDate(d);render();},'next-date':()=>{const d=new Date(ui.date+'T12:00:00');d.setDate(d.getDate()+1);ui.date=localDate(d);render();},today:()=>{ui.date=today();render();},
       'export-summary':downloadSummary,
       print:()=>{$('#print-receipt').innerHTML=receiptBody(invoice(id));window.print();},
-      'reset-confirm':()=>openModal('Reset the demo?','Start again with the original sample patients.','<p>This removes your demo changes in this browser, including new patients, appointments and payment records.</p>',btn('Keep my changes','close-modal')+btn('Reset demo','reset','','danger')),
-      reset:()=>{db=window.CareDeskSeed();normalizeProviderData();pendingUndo=null;ui.search='';ui.providers='all';$('#global-search').value='';persist();closeModal();navigate('overview');toast('The demo is ready for a fresh start.');}
+      'reset-confirm':()=>openModal('Reset the demo?','Start again with the original sample patients.','<p>This removes your demo changes in this browser, across all three workspaces, including new patients, visits, notes, staff and payment records.</p>',btn('Keep my changes','close-modal')+btn('Reset demo','reset','','danger')),
+      reset:()=>{db=window.CareDeskSeed();normalizeAll();pendingUndo=null;ui.search='';ui.providers='all';$('#global-search').value='';persist();closeModal();navigate(workspace.home);toast('The demo is ready for a fresh start.');}
     };
     if(map[a])map[a]();
   });
   document.addEventListener('input',e=>{
+    if(workspaceModule?.input?.(e,api))return;
     if(e.target.id==='global-search'){ui.search=e.target.value;render();}
     if(e.target.closest('#register-form')&&['name','phone'].includes(e.target.name)) {
       const form=$('#register-form'),dups=duplicateMatches(form.elements.name.value,form.elements.phone.value),warn=$('#duplicate-warning'),confirm=$('#duplicate-confirm');
@@ -322,13 +385,15 @@
     if(e.target.closest('#invoice-form')) {const f=$('#invoice-form');$('#new-invoice-total').textContent=money(Math.max(0,Number(f.elements.price.value)*Number(f.elements.quantity.value)-Number(f.elements.discount.value)));}
   });
   document.addEventListener('change',e=>{
+    if(workspaceModule?.change?.(e,api))return;
     if(e.target.id==='doctor-filter'){ui.doctor=e.target.value;render();}
     if(e.target.id==='view-date'&&e.target.value){ui.date=e.target.value;render();}
     if(e.target.id==='f-doctorId')updateBookingFee();
     if(e.target.id==='f-date'&&$('#booking-form')){const select=$('#f-doctorId'),selected=select.value;select.innerHTML=bookingDoctorOptions(e.target.value,selected);updateBookingFee();}
   });
   document.addEventListener('submit',e=>{
-    e.preventDefault();const f=e.target;if(!f.checkValidity()){f.reportValidity();return;}const data=Object.fromEntries(new FormData(f));pendingUndo=null;document.querySelectorAll('.toast-action').forEach(button=>button.remove());
+    e.preventDefault();const f=e.target;if(!f.checkValidity()){f.reportValidity();return;}const data=Object.fromEntries(new FormData(f));if(e.submitter?.name)data[e.submitter.name]=e.submitter.value;pendingUndo=null;document.querySelectorAll('.toast-action').forEach(button=>button.remove());
+    if(workspaceModule?.submit?.(f,data,api,e))return;
     if(f.id==='provider-form') {
       const d=f.dataset.provider?doctor(f.dataset.provider):null,name=data.providerName.trim(),specialtyInput=data.specialty.trim(),room=data.room.trim(),fee=Number(data.fee),phone=data.providerPhone.trim(),digits=phone.replace(/\D/g,'');
       if(name.replace(/^Dr\.?\s*/i,'').trim().length<2)return formError('Enter the provider’s name.');
@@ -395,9 +460,28 @@
       if(nodes.length){const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}
     }
   });
+  const api = {get db(){return db;},get ui(){return ui;},workspace:workspaceKey,$,esc,icon,today,localDate,dateLabel,timeLabel,money,ago,initials,status,btn,avatar,heading,statCard,empty,patient,doctor,visit,invoice,invBalance,invTotal,active,providerState,providerAway,canBook,patientDetail,providerModal,openModal,closeModal,formError,field,input,errorBox,formFooter,toast,log,persist,render,navigate,ensureInvoice,transition};
+  function normalizeAll() {
+    normalizeProviderData();
+    modules.forEach(module=>module.normalize?.(api));
+    if(!doctor(ui.clinician))ui.clinician=db.doctors.find(d=>d.active!==false)?.id||db.doctors[0]?.id;
+  }
   window.addEventListener('hashchange',()=>{const route=location.hash.slice(1);if(routes.includes(route)&&ui.route!==route)navigate(route);});
-  $('#hospital-icon').innerHTML=icon('hospital');$('#reset-icon').innerHTML=icon('reset');$('#search-icon').innerHTML=icon('search');$('#help-button').innerHTML=icon('help');$('#menu-button').innerHTML=icon('menu');
-  ui.route=routes.includes(location.hash.slice(1))?location.hash.slice(1):'overview';
+  window.addEventListener('storage',e=>{
+    if(e.key!==storageKey||!e.newValue)return;
+    try {
+      const incoming=JSON.parse(e.newValue);
+      if(incoming.version!==1||!['patients','doctors','visits','invoices','activity'].every(key=>Array.isArray(incoming[key])))return;
+      db=incoming;normalizeAll();pendingUndo=null;
+      document.querySelectorAll('.toast-action').forEach(button=>button.remove());
+      render();
+      if($('#modal-root').children.length)toast('Another workspace updated the demo. Review your changes before saving.');
+    } catch {}
+  });
+  $('#hospital-icon').innerHTML=icon(workspace.icon);$('#reset-icon').innerHTML=icon('reset');$('#search-icon').innerHTML=icon('search');$('#help-button').innerHTML=icon('help');$('#menu-button').innerHTML=icon('menu');
+  $('#share-button').innerHTML=icon('share')+'<span>Share</span>';
+  normalizeAll();
+  ui.route=routes.includes(location.hash.slice(1))?location.hash.slice(1):workspace.home;
   persist();render();if(recovered)toast('A fresh sample workspace has been loaded.');
-  setInterval(()=>{if(ui.route==='queue'&&!$('#modal-root').children.length)render();},60000);
+  setInterval(()=>{if((ui.route==='queue'||ui.route==='my-day')&&!$('#modal-root').children.length)render();},60000);
 })();
