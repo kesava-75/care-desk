@@ -2,6 +2,8 @@
 
 A shareable hospital application prototype with three focused workspaces and fictional Meadow Hospital sample data. A shared provider directory connects the hospital roster, referrals and facility-specific payer networks across all three workspaces. The Andhra Pradesh configuration adds Telugu/English token operations and private/TPA plus Dr NTR Vaidya Seva / AB PM-JAY insurance coordination. Examples use INR, 15-minute appointment slots and the hospital service date in Asia/Kolkata.
 
+Developer handoff: read [Project context](docs/PROJECT_CONTEXT.md) for the agreed commercial focus, planned validation and proposed future work, and [AGENTS.md](AGENTS.md) for maintenance rules. This is a buildless static prototype: workflow assistants, coverage checks, payer decisions and payments are simulations.
+
 ## Entry points
 
 | Path | Workspace | Main workflows |
@@ -84,9 +86,25 @@ Providers are managed in Administration → Providers. Inactive or away provider
 
 Changes propagate to other open tabs on the same origin through browser storage events. Each visitor/browser has a separate demo. Sharing a URL does not share local edits. Reset restores the fictional records across all three workspaces in that browser. Consultation revision checks prevent an old open form from overwriting a newer saved note; this is not a collaborative server database.
 
+The origin includes scheme, host and port: `localhost:5173`, `127.0.0.1:5173` and a hosted URL have separate storage. Use the same origin for all workspace tabs. The whole database is saved to localStorage; revision guards cover specific forms, not atomic transactions or all concurrent edits. If storage is unavailable, changes last only for the page session. No browser storage exports or real patient records belong in this repository.
+
 ## Running and source layout
 
-Serve `dist` as a static site; no dependencies or build are required. `.openai/hosting.json` points to `dist`. The three entry HTML pages load shared `data.js`, `app.js`, `styles.css` and `workspace.css`. The provider and administration modules add their own views and styles. The root hub uses `hub.js`.
+Install Node.js 18 or later (with npm), Python 3 and Git. No npm dependency installation or build is required. To open a fresh checkout in VS Code:
+
+```sh
+git clone https://github.com/kesava-75/care-desk.git
+cd care-desk
+code .
+npm test
+npm start
+```
+
+If the `code` command is unavailable, use VS Code → File → Open Folder and select `care-desk`, then run the npm commands in its integrated terminal. `npm start` runs `python3 -m http.server 5173 --bind 127.0.0.1 --directory dist`. Open `http://127.0.0.1:5173/`; workspace links and `/display/` use the same origin. Keep that hostname and port consistent to retain the same demo records. Stop the server with Ctrl+C. If port 5173 is occupied, serve another port with the Python command and use that port for every tab. Serve the directory over HTTP rather than opening HTML with `file://`.
+
+`dist/` contains the actual hand-authored HTML, CSS and JavaScript source and **must remain tracked**. Edit it directly; do not delete or regenerate it as build output. `.openai/hosting.json` retains the existing Sites project identity and points to `dist`. Neither `npm start` nor `npm test` deploys anything. Publication is a separate, explicitly requested operation.
+
+The three entry HTML pages load shared `data.js`, `operations.js`, `app.js`, `styles.css` and `workspace.css`. The provider and administration modules add their own views and styles. The root hub uses `hub.js`.
 
 - `app.js`: shared data, reception workflows, provider management, role navigation, dialogs and persistence.
 - `operations.js`: shared insurance state transitions, task ownership, review gates, migrations, token numbering, queue rules and IST dates.
@@ -98,6 +116,10 @@ Serve `dist` as a static site; no dependencies or build are required. `.openai/h
 - `provider.js` / `provider.css`: doctor-facing views and documentation.
 - `admin.js` / `admin.css`: operational overview, staff, departments, room assignments and activity.
 - `workspace.css`: shared workspace navigation, themes and the public hub.
+- `tests/operations.test.cjs` and `tests/directory.test.cjs`: dependency-free Node assertions using isolated VM contexts and fictional seeds; they do not open a browser or contact payers.
+- `package.json`: local server and test commands; no runtime or development dependencies.
+- `docs/PROJECT_CONTEXT.md`: product decisions, validation plan and implementation boundaries.
+- `AGENTS.md`: contributor guidance; `.gitignore`: excludes secrets, runtime state, data exports and temporary archives while retaining `dist/` and the hosting manifest.
 
 ## Prototype boundaries
 
@@ -105,11 +127,22 @@ The published demo is public so anyone with a link can explore all three workspa
 
 There is no server database, EHR connection, real insurance verification, payer integration, OCR, LLM service, messaging gateway, payment gateway, clinical decision support, signed clinical record or production audit trail. Payment actions record demo amounts only. The activity panel shows recent prototype actions. Data is browser-local and should not be used for real hospital operations. Cross-device/multi-user concurrency requires an authoritative backend; localStorage is not a production queue service.
 
+Authentication, shared backend storage, HMIS/EHR integration, NHCX/payer connectivity, OCR, LLM agents and live payments are future possibilities, not implemented capabilities. Sample document actions record checklist state and text; they do not upload or extract files. Some receipt/activity timestamp displays use the device locale; hospital business dates and insurance timestamps use Asia/Kolkata. Device speech, printing and clipboard behavior depend on browser support. No pilot metrics or commercial outcome claims have been validated by this prototype.
+
 ## Verification
 
-The existing workspaces were verified for registration/check-in, doctor handoff, consultation completion, billing, staff management and desktop/mobile navigation. AP browser checks cover the insurance doctor response appearing immediately in the Front Office tab, review confirmation, submission, query/response/resubmission, partial authorization, absent/rejoin/call, token-slip preview, public-display updates and Admin language changes propagating to the display.
+Run both existing suites and check whitespace from the repository root:
 
-Run `node tests/operations.test.cjs` for the full simulated insurance lifecycle, required evidence and review gates, task ownership/stale responses, payer-profile snapshots, treating-doctor reassignment, additive migration, insurance/OPD financial isolation, queue control/override rules, duplicate-token prevention and IST date boundaries. Module integration checks also exercise case creation and the discharge/claim/payment UI actions. JavaScript syntax, whitespace and local asset references are checked before publication.
+```sh
+npm test
+git diff --check
+```
+
+The sections below preserve verification recorded in the original project README. They describe earlier implementation checks; the automated Node suites do not themselves repeat those browser checks. For a browser smoke check, open Front Office, Provider Portal, Administration and the display in tabs on the same origin; follow the connected journey and the `AP-104` documentation handoff, then confirm cross-tab updates and reset using fictional records only.
+
+Previously recorded workspace checks covered registration/check-in, doctor handoff, consultation completion, billing, staff management and desktop/mobile navigation. AP browser checks covered the insurance doctor response appearing immediately in the Front Office tab, review confirmation, submission, query/response/resubmission, partial authorization, absent/rejoin/call, token-slip preview, public-display updates and Admin language changes propagating to the display.
+
+Run `node tests/operations.test.cjs` for the full simulated insurance lifecycle, required evidence and review gates, task ownership/stale responses, payer-profile snapshots, treating-doctor reassignment, additive migration, insurance/OPD financial isolation, queue control/override rules, duplicate-token prevention and IST date boundaries. The suite calls shared model functions for case creation, discharge, claim and payment transitions; it does not exercise browser DOM event handlers. Earlier implementation checks also covered JavaScript syntax, whitespace and local asset references.
 
 Run `node tests/directory.test.cjs` for directory migration, provider-change review, stale-edit protection, availability effects, external-provider isolation and network-record validation.
 

@@ -1,0 +1,13 @@
+{
+  "name": "caredesk-hospital-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Buildless Andhra Pradesh hospital workspace prototype with fictional browser-local data",
+  "scripts": {
+    "start": "python3 -m http.server 5173 --bind 127.0.0.1 --directory dist",
+    "test": "node tests/operations.test.cjs && node tests/directory.test.cjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

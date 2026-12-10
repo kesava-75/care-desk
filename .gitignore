@@ -1,0 +1,66 @@
+# dist/ is hand-authored source. Keep it tracked.
+# Retain the existing Sites identity; exclude other local Sites metadata.
+/.openai/*
+!/.openai/hosting.json
+/.sites-checkout/
+/.sites-checkout-*/
+/.sites-runtime/
+/.wrangler/
+/.agents/
+/.codex/
+
+# Dependencies, test artifacts and local tooling state.
+node_modules/
+coverage/
+test-results/
+playwright-report/
+*.log
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+__pycache__/
+/.venv/
+/work/
+/outputs/
+/tmp/
+/temp/
+
+# Credentials and environment secrets.
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+.npmrc
+.netrc
+.aws/
+.ssh/
+.secrets/
+credentials.json
+service-account*.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Runtime records, patient data, exports and temporary archives.
+/data/
+/patient-data/
+/local-data/
+/uploads/
+/exports/
+/backups/
+*.local
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.db-*
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.7z
+*.bak
